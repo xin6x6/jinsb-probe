@@ -13,7 +13,7 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
-function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: false, hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, alphaHide: flag("alphaHide", true), trace: flag("trace", false) }; }   // ApexT: three more
+function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: false, hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, alphaHide: false, trace: flag("trace", false) }; }   // ApexT: three more
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
   if (!gates) { if (!on) return; const c = cls(CTL); gates = ["isFloatingDockSupported", "isFloatingDockUtilitiesSupported"].filter(s => can(c, s)).map(s => always("+" + CTL, s, 1)).filter(Boolean); if (!gates.length) throw new Error("no gate"); }
@@ -181,7 +181,7 @@ function traceTick() {
   if (now !== lastState) { lastState = now; say(ms(), now); }
 }
 function tracing(on) {
-  if (on && !traceStop) { hooks(); attempt("dock probe", dockProbe); attempt("lookup hooks", lookupHook); say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.25, () => attempt("trace", traceTick)); }
+  if (on && !traceStop) { hooks();  say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.25, () => attempt("trace", traceTick)); }
   if (!on && traceStop) { traceStop(); traceStop = null; say("trace off"); }
 }
 
