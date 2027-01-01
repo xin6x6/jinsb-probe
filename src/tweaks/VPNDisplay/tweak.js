@@ -26,7 +26,7 @@ function nameOf(o) {
 // Each is logged once, taken apart, so the next version can go straight to the one that holds the name.
 const logged = {};
 function dump(tag, o, max) {
-  if (logged[tag] || !o) return; logged[tag] = true;
+  if (logged[tag] || !o || typeof o.class !== "function") return; logged[tag] = true;
   say(tag, String(o.class()), String(o.description()).replace(/\s+/g, " ").slice(0, max || 600));
   tryDo(tag + " ivars", () => { for (const l of String(o._ivarDescription()).split("\n").slice(1, 25)) say(tag, "  " + l.trim().slice(0, 170)); });
 }
@@ -41,24 +41,12 @@ function findName(o, depth) {            // a "name" in a dictionary or array, a
   return null;
 }
 const WAYS = [
-  ["configuration index", () => {
-    const M = cls("NEConfigurationManager"); if (!M) return null; const m = M.sharedManager();
-    if (!responds(m, "copyCurrentIndexWithConfigurationIDsExpunged:")) return null;
-    const idx = m.copyCurrentIndexWithConfigurationIDsExpunged_(null); dump("index", idx, 900);
-    return findName(idx, 0);
-  }],
-  ["Control Center VPN module", () => {
-    for (const n of ["VPNModule", "CCUIVPNModule", "VPNModuleViewController", "CCUIVPNModuleViewController", "VPNControlCenterModule"]) {
-      const c = cls(n); if (!c) continue; say("module class", n, "present");
-      const inst = views(n)[0]; if (inst) { dump("module " + n, inst); const nm = nameOf(inst); if (nm) return nm; }
-      tryDo("map " + n, () => { if (logged["map " + n]) return; logged["map " + n] = true; for (const l of String(c._shortMethodDescription()).split("\n").map(x => x.trim()).filter(x => /name|config|title|vpn/i.test(x)).slice(0, 20)) say("map", n, l.slice(0, 170)); });
-    }
-    return null;
-  }],
   ["enabled connection", () => {
     const C = cls("NEVPNConnection"); if (!C || !responds(C, "createConnectionForEnabledEnterpriseConfiguration")) return null;
-    const c = C.createConnectionForEnabledEnterpriseConfiguration(); dump("connection", c);
-    return nameOf(c);
+    // 0.2 log: the connection keeps the configuration's name in _configurationName ("Shadowrocket" on the test phone).
+    const c = C.createConnectionForEnabledEnterpriseConfiguration(); if (!c) return null;
+    const n = tryDo("configurationName", () => c.valueForKey_("configurationName"), null);
+    return n && String(n).length ? String(n) : nameOf(c);
   }],
 ];
 function vpnName() {
