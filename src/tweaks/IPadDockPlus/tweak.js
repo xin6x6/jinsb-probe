@@ -13,7 +13,7 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
-function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: flag("holdDock", true), hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, trace: flag("trace", false) }; }   // ApexT: three more
+function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: false, hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, trace: flag("trace", false) }; }   // ApexT: three more
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
   if (!gates) { if (!on) return; const c = cls(CTL); gates = ["isFloatingDockSupported", "isFloatingDockUtilitiesSupported"].filter(s => can(c, s)).map(s => always("+" + CTL, s, 1)).filter(Boolean); if (!gates.length) throw new Error("no gate"); }
@@ -172,8 +172,55 @@ function traceTick() {
   if (now !== lastState) { lastState = now; say(ms(), now); }
 }
 function tracing(on) {
-  if (on && !traceStop) { hooks(); say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.25, () => attempt("trace", traceTick)); }
+  if (on && !traceStop) { hooks(); attempt("dock probe", dockProbe); attempt("lookup hooks", lookupHook); say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.25, () => attempt("trace", traceTick)); }
   if (!on && traceStop) { traceStop(); traceStop = null; say("trace off"); }
+}
+
+
+// The shift happens only for a folder that sits in the Dock (user test, 0.4). Where does SpringBoard think that folder's icon is?
+// Logged: the icon views of the hidden stock Dock and of the floating Dock with their place on screen, and, while the trace is on,
+// which icon view SpringBoard asks for (icon, location, the view it got and where that view is).
+const ICONVIEW_SELS = ["iconViewForIcon:location:", "firstIconViewForIcon:", "bestIconViewForIcon:", "firstIconViewForIcon:inLocations:", "iconViewForIcon:inLocations:", "firstIconViewForIcon:options:"];
+function iconViewsIn(list) {
+  const out = [];
+  if (!list) return out;
+  for (const v of list.subviews()) if (can(v, "icon")) out.push(v);
+  return out;
+}
+function describe(v) {
+  const icon = get(v, "icon");
+  return String(v.class()) + " " + attempt("id", () => String(icon.nodeIdentifier()), "?") + " @" + attempt("rect", () => rect(v), "?") + (v.isHidden() ? " hidden" : "") + " loc " + attempt("loc", () => String(get(v, "location")), "?");
+}
+let dockProbed = false;
+function dockProbe() {
+  if (dockProbed) return; dockProbed = true;
+  const icons = cls("SBIconController").sharedInstance(), m = get(icons, "iconManager"), rfc = get(m, "rootFolderController");
+  const stockList = get(rfc, "dockListView") || get(m, "dockListView");
+  say("dock probe: stock Dock list", stockList ? String(stockList.class()) + " @" + rect(stockList) : "none");
+  for (const v of iconViewsIn(stockList)) say("dock probe:  stock", describe(v));
+  const dock = state && dockOf(state.controller);
+  let fl = null;
+  for (const sel of ["userIconListView", "dockListView", "iconListView"]) { fl = get(dock, sel); if (fl) { say("dock probe: floating Dock list via", sel, String(fl.class()), "@" + rect(fl)); break; } }
+  if (!fl) say("dock probe: no floating Dock list found");
+  for (const v of iconViewsIn(fl)) say("dock probe:  floating", describe(v));
+  for (const [n, o] of [["SBHIconManager", m], ["SBIconController", icons]]) say("dock probe:", n, "has", ICONVIEW_SELS.filter(x => can(o, x)).join(", ") || "none of the icon-view lookups");
+}
+let lookups = 0, lookupHooks = false;
+function lookupHook() {
+  if (lookupHooks) return; lookupHooks = true;
+  const m = get(cls("SBIconController").sharedInstance(), "iconManager"); if (!m) return;
+  const n = String(m.class());
+  for (const sel of ["iconViewForIcon:location:", "firstIconViewForIcon:", "bestIconViewForIcon:"]) {
+    if (!can(m, sel)) continue;
+    attempt("lookup hook " + sel, () => hook(n, sel, (self, orig, icon, where) => {
+      const r = orig();
+      if (set.trace && lookups < 80) {
+        const id = attempt("icon id", () => String(icon.nodeIdentifier()), "?");
+        if (/folder/i.test(id)) { lookups++; say(ms(), "lookup", sel, id, sel.indexOf("location") > 0 ? "at " + String(where) : "", "->", r ? attempt("lookup view", () => describe(r), "?") : "nil"); }
+      }
+      return r;
+    }));
+  }
 }
 
 let errors = 0; const tryBoot = () => { try { return boot(); } catch (e) { say("start failed:", String(e)); return ++errors >= 4; } };        // (an error is tried again, three times)
