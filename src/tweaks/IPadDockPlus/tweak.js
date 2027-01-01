@@ -110,7 +110,12 @@ function page(hide) {
 // Present / dismiss of the floating Dock, with a timestamp; and, if asked, the Dock coming up without animation.
 let hooksDone = false, bypass = false, held = 0, lastOpen = 0;
 // When a folder was last seen open (checked every 0.2 s while the fix is on).
-every(0.2, () => { if (set.keepDown && folderOpen() === true) lastOpen = Date.now(); });
+let seenOpen = 0;
+function watchFolder() {
+  if (!set.keepDown) return;
+  if (folderOpen() === true) { lastOpen = Date.now(); if (seenOpen++ === 0) say("fix: folder watch works, saw a folder open"); }
+}
+every(0.25, () => attempt("folder watch", watchFolder));
 const PRESENT = "presentFloatingDockIfDismissedAnimated:presentationSource:completionHandler:", DISMISS = "dismissFloatingDockIfPresentedAnimated:completionHandler:";
 function hooks() {
   if (hooksDone) return; hooksDone = true;
@@ -120,7 +125,7 @@ function hooks() {
     // Dock, then brings the folder back and dismisses the Dock again, about a second later. So a present that comes while a folder
     // was open moments ago is held back and made only if the folder has not come back by then.
     const recent = Date.now() - lastOpen < 1500, hold = set.keepDown && !bypass && !handler && recent;
-    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, "folder open", folderOpen(), "recently", recent, hold ? "-> held " + set.hold + " s" : "");
+    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, "folder open", folderOpen(), "recently", recent, "last seen open", lastOpen ? (Date.now() - lastOpen) + " ms ago" : "never", hold ? "-> held " + set.hold + " s" : "");
     if (!hold) return orig();
     const mine = ++held;
     after(set.hold, () => attempt("held present", () => {
@@ -150,33 +155,17 @@ function folderOpen() {
 const FOLDER_CLASSES = ["SBFloatyFolderView", "SBFolderContainerView", "SBFolderView"];
 let traceStop = null, tick = 0, folders = [], lastState = "";
 function rect(v) { const r = v.call("convertRect:toView:", v.bounds(), null); return r.map(n => Math.round(n)).join(","); }
-function layerInfo(v) {
-  const l = v.layer(), pl = get(l, "presentationLayer") || l;
-  return "pos " + pl.position().map(n => Math.round(n)).join(",") + " t " + v.transform().map(n => Math.round(n * 100) / 100).join(",");
-}
+// Only SpringBoard's long-lived objects: folder views were read here before, and one freed between two calls ended SpringBoard
+// (EXC_BAD_ACCESS in object_getClass, 17:07 and 17:19 on 2027-01-01).
 function traceTick() {
-  // Looked up again on every tick: a folder view kept from an earlier tick can be freed when the folder closes, and a message
-  // to it then ends SpringBoard (seen 2027-01-01 17:07, EXC_BAD_ACCESS in object_getClass).
-  {
-    folders = [];
-    for (const n of FOLDER_CLASSES) if (cls(n)) for (const v of views(n)) {
-      const r = attempt("folder rect", () => rect(v), "");
-      if (r && r !== "0,0,402,874" && !/^-?\d+,0,402,874$/.test(r)) folders.push([n, v]);
-    }
-  }
   const c = state && state.controller, dock = c && dockOf(c);
   const parts = ["folder open " + folderOpen()];
-  for (const [n, v] of folders) {
-    parts.push(n + " " + attempt("folder rect", () => rect(v), "?") + " " + attempt("layer", () => layerInfo(v), "?"));
-    let p = v.superview();
-    for (let k = 0; k < 3 && p; k++, p = p.superview()) parts.push("  ^" + String(p.class()) + " " + attempt("layer", () => layerInfo(p), "?"));
-  }
   if (c) parts.push("dock presented " + (can(c, "isFloatingDockPresented") ? !!c.isFloatingDockPresented() : "?") + " offscreen " + get(dock, "dockOffscreenProgress"));
   const now = parts.join(" | ");
   if (now !== lastState) { lastState = now; say(ms(), now); }
 }
 function tracing(on) {
-  if (on && !traceStop) { hooks(); say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.5, () => attempt("trace", traceTick)); }
+  if (on && !traceStop) { hooks(); say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.25, () => attempt("trace", traceTick)); }
   if (!on && traceStop) { traceStop(); traceStop = null; say("trace off"); }
 }
 
