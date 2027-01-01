@@ -3,16 +3,6 @@
  "description": "Probes and experimental tweaks for SpringBoard experiments.",
  "packages": [
   {
-   "id": "com.apext.betterisland",
-   "name": "Better Dynamic Island",
-   "version": "0.5.2",
-   "author": "ApexT; glass part by Lumid (Glass Island)",
-   "description": "Lumid's Glass Island (credited, 'only the two holes' and the camera test removed) plus notifications on the Dynamic Island written from scratch. For iOS 27.",
-   "section": "SpringBoard",
-   "file": "packages/com.apext.betterisland-0.5.2.json",
-   "sha256": "4e098bfc89979a08775a6a13ebde487ff60d53efff00783411224fb81d2e8f72"
-  },
-  {
    "id": "com.apext.dockedge",
    "name": "Dock Edge",
    "version": "1.0",
