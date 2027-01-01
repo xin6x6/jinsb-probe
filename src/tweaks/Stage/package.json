@@ -1,7 +1,7 @@
 {
   "id": "com.apext.stage",
   "name": "Stage",
-  "version": "0.5",
+  "version": "0.6",
   "author": "ApexT",
   "section": "SpringBoard",
   "description": "Stage Manager look for app windows: iPadOS 26 window controls (small lights that grow into a glass card when tapped), large continuous corners with a shadow, Apple's resize grabber outside the corner, green opens the app full screen, and a Dock of app icons you can drag to any edge. Uses jinsb's built-in MilkyWay only to host the windows. For iOS 27.",
@@ -40,7 +40,13 @@
       "key": "probe",
       "title": "Look for iOS's own window controls and Stage Manager (writes a list to the log, changes nothing)",
       "kind": "switch",
-      "default": true
+      "default": false
+    },
+    {
+      "key": "native",
+      "title": "EXPERIMENT: switch on iOS's own windowing (Stage Manager). May break multitasking until a respring",
+      "kind": "switch",
+      "default": false
     },
     {
       "kind": "note",

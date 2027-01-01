@@ -281,7 +281,7 @@ function lines(n, re, max) {
   return String(c._shortMethodDescription()).split("\n").map(x => x.trim()).filter(x => re.test(x)).slice(0, max);
 }
 function smProbe() {
-  if (smDone || !flag("probe", true)) return; smDone = true;
+  if (smDone || !flag("probe", false)) return; smDone = true;
   for (const [n, re] of [["SBSwitcherWindowingSettings", /./], ["SBMedusaSettings", /chamois|window|stage|enhanced/i],
     ["SBSwitcherController", /\+|shared|chamois|windowing|windowControls/i], ["SBWindowControlsViewController", /./],
     ["SBAppSwitcherSettings", /chamois|windowing|stage|medusa/i], ["SBPlatformController", /chamois|windowing|medusa|multitask/i]])
@@ -290,6 +290,35 @@ function smProbe() {
     const set0 = cls("SBAppSwitcherDomain") ? cls("SBAppSwitcherDomain").rootSettings() : null;
     say("probe values: switcher settings", set0 ? String(set0.class()) : "none", "windowing", set0 && can(set0, "windowingSettings") ? String(set0.windowingSettings()).slice(0, 160) : "?");
   });
+}
+
+
+// ---- EXPERIMENT: iOS's own windowing. Not MobileGestalt (the user found that changing it breaks a lot): two answers inside
+// SpringBoard only, both reversible and gone at the next respring. 0.5 found these on this iPhone:
+//   -[SBPlatformController isMedusaCapable]             whether the device can show apps side by side / in windows
+//   -[SBSwitcherController isChamoisMultitaskingEnabled] whether Stage Manager ("Chamois") is on
+let nativeGates = null;
+function platformValues(tag) {
+  attempt("platform values", () => {
+    const P = cls("SBPlatformController"), pc = P && can(P, "sharedInstance") ? P.sharedInstance() : null;
+    say(tag, "isMedusaCapable", pc ? pc.isMedusaCapable() : "?", "medusaCapabilities", pc ? pc.medusaCapabilities() : "?");
+  });
+}
+function nativeWindowing(want) {
+  if (want && !nativeGates) {
+    platformValues("native before:");
+    nativeGates = [];
+    for (const [c, sel] of [["SBPlatformController", "isMedusaCapable"], ["SBSwitcherController", "isChamoisMultitaskingEnabled"]]) {
+      if (cls(c) && cls(c).instancesRespondToSelector_(sel)) { const g = always(c, sel, 1); if (g) nativeGates.push(g); say("native:", c, sel, "-> YES"); }
+      else say("native: no", c, sel);
+    }
+    platformValues("native after:");
+    say("native: open an app from the home screen or the app switcher now and look for window controls and the strip");
+  } else if (!want && nativeGates) {
+    for (const g of nativeGates) g(false);
+    nativeGates = null;
+    say("native: off again; respring if multitasking still looks wrong");
+  }
 }
 
 let warned = false;
@@ -301,9 +330,10 @@ function restyleAll() { for (const w of windows()) { const st = state[keyOf(w)];
 readSettings();
 check();
 after(2, () => attempt("probe", smProbe));
+after(1, () => { platformValues("platform:"); attempt("native", () => nativeWindowing(on && flag("native", false))); });
 every(0.5, () => attempt("tick", tick));
 every(0.2, () => attempt("follow", follow));
 every(5, check);
-onPrefs(() => { const before = JSON.stringify(set); readSettings(); if (JSON.stringify(set) !== before) restyleAll(); });
-onSwitch(v => { on = v; readSettings(); attempt("tick", tick); restyleAll(); });
-say("started 0.5");
+onPrefs(() => { attempt("native", () => nativeWindowing(on && flag("native", false))); const before = JSON.stringify(set); readSettings(); if (JSON.stringify(set) !== before) restyleAll(); });
+onSwitch(v => { on = v; readSettings(); attempt("native", () => nativeWindowing(on && flag("native", false))); attempt("tick", tick); restyleAll(); });
+say("started 0.6");
