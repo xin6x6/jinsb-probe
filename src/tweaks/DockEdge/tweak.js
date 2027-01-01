@@ -150,10 +150,60 @@ function applyGlass(on) {
 }
 
 let on = true;
-function apply() { applyEdge(on); applyGrid(on); applyGlass(on); }
+let traceOn = false;
+function apply() { traceOn = on && !!pref("trace"); applyEdge(on); applyGrid(on); applyGlass(on); }
 apply();
 onPrefs(apply);
 onSwitch(state => { on = state; apply(); });
 every(3, apply);
 after(1, () => { probeModel(); report("t+1"); });
-log("DockEdge started v0.5");
+log("DockEdge started v0.7");
+
+// ---- v0.7: read-only trace of every dock icon layout update (last lines before a crash show the numbers) ----
+let traceSeq = 0;
+let mFields = null;
+function fmt(v) { return Array.isArray(v) ? "[" + v.map(x => String(x)).join(",") + "]" : String(v); }
+
+function loadMetricFields() {
+  if (mFields) return;
+  mFields = [];
+  safe("mfields", () => {
+    const lines = String(cls("SBIconListViewLayoutMetrics")._shortMethodDescription()).split("\n");
+    for (const ln of lines) {
+      const m = /@property \(([^)]*)\) (.+?) (\w+);/.exec(ln);
+      if (!m) continue;
+      const type = m[2].trim(), name = m[3];
+      if (/^(double|struct CGSize|struct CGPoint|struct UIEdgeInsets|unsigned long|long)$/.test(type)) mFields.push({ name: name, type: type });
+    }
+    log("DockEdge TRACE metric fields", mFields.map(f => f.name + ":" + f.type).join(" "));
+  });
+}
+
+function traceCall(l, iv) {
+  const n = ++traceSeq;
+  safe("trace", () => {
+    const o = Number(l.orientation());
+    let s = "#" + n + " o=" + o + " list=" + fmt(l.frame()) + " bounds=" + fmt(l.bounds()) +
+      " iv=" + fmt(iv.frame()) + " c=" + fmt(iv.center());
+    const d = views("SBDockView")[0];
+    if (d) s += " dock=" + fmt(d.frame()) + " edge=" + Number(d.dockEdge());
+    s += " cols=" + Number(l.iconColumnsForCurrentOrientation()) + " rows=" + Number(l.iconRowsForCurrentOrientation());
+    log("DockEdge TRACE", s);
+    if ((n - 1) % 4 === 0) {
+      loadMetricFields();
+      const mt = l.layoutMetricsForOrientation_(o);
+      if (mt) {
+        const out = [];
+        for (const f of mFields) out.push(f.name + "=" + fmt(safe("mf", () => mt[f.name]())));
+        log("DockEdge TRACE metrics", out.join(" "));
+      }
+    }
+  });
+}
+
+safe("trace-hook", () => {
+  hook("SBIconListView", "performDefaultAnimatedLayoutUpdateForIconView:withParameters:", (self, orig, iv, params) => {
+    if (traceOn && safe("cls", () => String(self.class()) === "SBDockIconListView") === true) traceCall(self, iv);
+    return orig();
+  });
+});

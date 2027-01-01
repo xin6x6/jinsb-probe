@@ -1,10 +1,10 @@
 {
   "id": "com.apext.dockedge",
   "name": "Dock Edge (experimental)",
-  "version": "0.6",
+  "version": "0.7",
   "author": "ApexT",
   "section": "Experiments",
-  "description": "Dock on the right/left edge. Staged 1 x 4 icon grid that also fixes the dock model grid (KVC), and an option to hide the dock glass.",
+  "description": "Dock on the right/left edge, staged 1 x 4 grid, hide glass, and a read-only trace of dock layout numbers (for diagnosing the scroll crash).",
   "prefs": [
     {
       "key": "edge",
@@ -33,6 +33,12 @@
       "title": "Hide dock glass",
       "kind": "switch",
       "default": false
+    },
+    {
+      "key": "trace",
+      "title": "Trace dock layout (read-only)",
+      "kind": "switch",
+      "default": true
     },
     {
       "kind": "note",
