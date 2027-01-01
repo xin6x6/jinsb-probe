@@ -4,13 +4,13 @@
  "packages": [
   {
    "id": "com.apext.dockedge",
-   "name": "Dock Edge (experimental)",
-   "version": "0.9.1",
+   "name": "Dock Edge",
+   "version": "1.0",
    "author": "ApexT",
-   "description": "Dock on the right/left edge, staged 1 x 4 grid with centered icons, hide glass, trace, and a guard against infinite layout metrics.",
+   "description": "Moves the dock to the right or left edge using SpringBoard's own dockEdge, with an option to hide the dock glass. Switch off to restore.",
    "section": "Experiments",
-   "file": "packages/com.apext.dockedge-0.9.1.json",
-   "sha256": "6af4fdd74e776f83e40a73031471adc11604d269628f5466835b6b4437476442"
+   "file": "packages/com.apext.dockedge-1.0.json",
+   "sha256": "e89174527c94f707b67a7ae1339a5124038960fe8beeb6fe324d6daf9e9ed3fc"
   },
   {
    "id": "com.apext.dockprobe",
