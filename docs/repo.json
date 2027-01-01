@@ -1,6 +1,6 @@
 {
  "name": "ApexT Probes",
- "description": "Read-only probes for SpringBoard experiments.",
+ "description": "Probes and experimental tweaks for SpringBoard experiments.",
  "packages": [
   {
    "id": "com.apext.dockedge",
@@ -21,6 +21,16 @@
    "section": "Probes",
    "file": "packages/com.apext.dockprobe-1.0.json",
    "sha256": "ea17ba275e6643580b2d5cedaa5fd19472750528eb4cfd329ec438fed79bd1b3"
+  },
+  {
+   "id": "com.apext.homerotate",
+   "name": "Home Rotate (experimental)",
+   "version": "0.1",
+   "author": "ApexT",
+   "description": "Allow left and right landscape on the Home Screen. Disable portrait lock and Dock Edge before testing.",
+   "section": "Experiments",
+   "file": "packages/com.apext.homerotate-0.1.json",
+   "sha256": "34b3de0c8744b7b5afb1a37f0696f8e53fe974f8f45a1fa97205d8339fd0cc13"
   }
  ]
 }

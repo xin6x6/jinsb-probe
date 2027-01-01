@@ -1,0 +1,8 @@
+{
+  "id": "com.apext.homerotate",
+  "name": "Home Rotate (experimental)",
+  "version": "0.1",
+  "author": "ApexT",
+  "section": "Experiments",
+  "description": "Allow left and right landscape on the Home Screen. Disable portrait lock and Dock Edge before testing."
+}

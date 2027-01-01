@@ -1,0 +1,10 @@
+{
+ "id": "com.apext.homerotate",
+ "name": "Home Rotate (experimental)",
+ "version": "0.1",
+ "author": "ApexT",
+ "description": "Allow left and right landscape on the Home Screen. Disable portrait lock and Dock Edge before testing.",
+ "section": "Experiments",
+ "prefs": [],
+ "script": "// Leave orientation changes and icon layout to SpringBoard.\nfunction allowRotation(name, selector, transform) {\n  let reported = false;\n  try {\n    hook(name, selector, (self, orig) => {\n      const original = orig();\n      const result = transform(original);\n      if (!reported) {\n        reported = true;\n        log(\"HomeRotate\", name, selector, original, \"->\", result);\n      }\n      return result;\n    });\n  } catch (error) {\n    log(\"HomeRotate\", name, selector, String(error));\n  }\n}\n\nallowRotation(\"SBHomeScreenViewController\", \"shouldAutorotate\", () => true);\n// UIInterfaceOrientationMaskLandscapeLeft | LandscapeRight\nallowRotation(\"SBHomeScreenViewController\", \"supportedInterfaceOrientations\",\n  mask => Number(mask) | 0x18);\nallowRotation(\"SpringBoard\", \"homeScreenSupportsRotation\", () => true);\nallowRotation(\"SBIconController\", \"allowsRotation\", () => true);\n"
+}
