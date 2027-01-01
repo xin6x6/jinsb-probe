@@ -394,6 +394,16 @@ function appName(bundle) {
 }
 // The banner is kept (SpringBoard's queue goes on) but not seen while ours shows.
 function hideBanner(p, hide) { tryDo("banner alpha", () => { const v = responds(p, "view") ? p.view() : null; if (v) v.setAlpha_(hide ? 0 : 1); }); }
+function watchMode(el, trail, n) {
+  if (!shown || shown.el !== el || n > 40) return;
+  const m = responds(el, "layoutMode") ? Number(el.layoutMode()) : 0;
+  if (m === 3 && !shown.swapped) {
+    shown.swapped = true;
+    tryDo("now", () => trail.swapInText_textColor_(String(pref("nowText") || "now"), cls("UIColor").colorWithWhite_alpha_(1, 0.5)));
+    return;
+  }
+  after(0.1, () => watchMode(el, trail, n + 1));
+}
 function show(n) {
   const sel = findInit(), ctl = controller(); if (!sel || !ctl) { say("cannot show: init", sel, "controller", !!ctl); return false; }
   hide();
@@ -403,9 +413,15 @@ function show(n) {
   cp.setLeadingContentViewProvider_(IP.alloc().initWithImage_(icon));
   cp.setMinimalContentViewProvider_(IP.alloc().initWithImage_(icon));
   const text = n.title || n.message || n.app;
-  cp.setTrailingContentViewProvider_(T.alloc().initWithText_style_(appName(n.app), 0));
-  if (n.title) cp.setPrimaryContentViewProvider_(T.alloc().initWithText_style_(String(n.title).slice(0, 60), 0));
-  if (n.message) { const m = T.alloc().initWithText_style_(String(n.message).slice(0, 160), 0); if (responds(m, "setNumberOfLines:")) m.setNumberOfLines_(3); cp.setSecondaryContentViewProvider_(m); }
+  // Look (after the reference screenshot): icon leading; app name trailing while small, then a grey "now" when large;
+  // the title in white semibold and the message in faded white below it.
+  const C = cls("UIColor"), F = cls("UIFont"), white = C.whiteColor(), faded = C.colorWithWhite_alpha_(1, 0.6);
+  const text3 = (t, f, c) => T.alloc().initWithText_style_font_textColor_(String(t), 0, f, c);
+  const trail = text3(appName(n.app), F.systemFontOfSize_weight_(15, 0.3), white);
+  cp.setTrailingContentViewProvider_(trail);
+  const title = n.title || appName(n.app);
+  cp.setPrimaryContentViewProvider_(text3(title.slice(0, 60), F.systemFontOfSize_weight_(17, 0.4), white));
+  if (n.message) { const m = text3(String(n.message).slice(0, 160), F.systemFontOfSize_weight_(16, 0), faded); if (responds(m, "setNumberOfLines:")) m.setNumberOfLines_(2); cp.setSecondaryContentViewProvider_(m); }
   const id = "com.apext.betterisland." + (++serial), E = cls(ELEMENT).alloc();
   const el = sel === "initWithClientIdentifier:elementIdentifier:contentProvider:" ? E.call(sel, "com.apext.betterisland", id, cp)
            : sel === "initWithIdentifier:clientIdentifier:contentProvider:" ? E.call(sel, id, "com.apext.betterisland", cp)
@@ -422,6 +438,7 @@ function show(n) {
   // 0.4.2: hosted (elementHost, layoutHost and alertHost are set) but layoutMode stays 0. The host decides the mode when it is
   // told the element's preference changed: its invalidate / update methods that take the element or nothing are called.
   if (onOff("big", true)) openLarge(el, 0);
+  watchMode(el, trail, 0);
   for (const t of [0.5, 1.5]) after(t, () => tryDo("state", () => say("state after", t, "s:", elementState(el))));
   shown = { el, ctl, token }; const me = shown;
   say("shown:", text, "token", token ? String(token.class()) : "nil");
@@ -462,7 +479,7 @@ function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify
 apply();
 onPrefs(apply);
 onSwitch(s => { running = s; apply(); });
-say("notifications part started 0.5");
+say("notifications part started 0.5.1");
 
 })();
 onPrefs(() => { for (const f of BDI_PREFS) try { f(); } catch (e) { log("BDI: settings failed:", String(e)); } });
