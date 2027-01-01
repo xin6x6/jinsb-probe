@@ -8,6 +8,7 @@ const tryDo = (what, fn, d) => { try { return fn(); } catch (e) { say(what, "fai
 const responds = (o, s) => { try { return !!o && !!o.respondsToSelector_(s); } catch (_) { return false; } };
 const TAG = 26083201;
 const shownState = {};
+let lastStatus = null;
 let on = true, probed = false, nameWay = null, lastTry = 0, lastName = null;
 
 function showName() { const v = pref("vpnName"); return v === null || v === undefined ? true : !!v; }
@@ -45,13 +46,19 @@ const WAYS = [
   ["enabled connection", () => {
     const C = cls("NEVPNConnection"); if (!C || !responds(C, "createConnectionForEnabledEnterpriseConfiguration")) return null;
     // 0.2 log: the connection keeps the configuration's name in _configurationName ("Shadowrocket" on the test phone).
+    // That is the configuration selected in Settings, not necessarily the one that is connected (another app's VPN can be
+    // up while it stays selected). Its name is used only when this connection itself is connected (NEVPNStatusConnected, 3).
     const c = C.createConnectionForEnabledEnterpriseConfiguration(); if (!c) return null;
+    const st = Number(tryDo("status", () => c.valueForKey_("status"), -1));
+    if (st !== 3) { if (lastStatus !== st) { lastStatus = st; say("selected VPN is not the connected one (status " + st + "): showing VPN"); } return null; }
+    lastStatus = st;
     const n = tryDo("configurationName", () => c.valueForKey_("configurationName"), null);
     return n && String(n).length ? String(n) : nameOf(c);
   }],
 ];
 function vpnName() {
-  if (lastName && Date.now() - lastTry < 30000) return lastName;
+  if (lastName && Date.now() - lastTry < 5000) return lastName;
+  lastName = null;
   if (nameWay) { lastTry = Date.now(); const n = tryDo(nameWay[0], nameWay[1], null); if (n) { lastName = n; return n; } }
   if (Date.now() - lastTry < 5000) return null; lastTry = Date.now();
   for (const w of WAYS) { const n = tryDo(w[0], w[1], null); if (n) { if (nameWay !== w) say("name from", w[0] + ":", n); nameWay = w; lastName = n; return n; } }
