@@ -42,18 +42,55 @@ function findName(o, depth) {            // a "name" in a dictionary or array, a
   }
   return null;
 }
+// 0.4: every VPN configuration on the phone, read without callbacks from the NetworkExtension store on disk (an archive
+// of NEConfiguration objects); for each name a connection is made (+createConnectionForEnabledEnterpriseConfigurationWithName:)
+// and the one whose status is connected (3) is the VPN that is up. The selected configuration is kept as a fallback.
+const STORE = ["/Library/Preferences/com.apple.networkextension.plist", "/private/var/preferences/com.apple.networkextension.plist"];
+let names = null, namesAt = 0;
+function configNames() {
+  if (names && Date.now() - namesAt < 60000) return names;
+  names = []; namesAt = Date.now();
+  for (const path of STORE) {
+    const U = cls("NSKeyedUnarchiver");
+    const root = tryDo("unarchive " + path, () => U.unarchiveObjectWithFile_(path), null);
+    if (!root) { say("store", path, "not readable"); continue; }
+    say("store", path, String(root.class()));
+    const seen = {}, walk = (o, depth) => {
+      if (!o || depth > 4) return;
+      const kind = String(o.class());
+      if (/NEConfiguration$/.test(kind)) { const n = responds(o, "name") ? o.name() : null; if (n && !seen[String(n)]) { seen[String(n)] = 1; names.push(String(n)); } return; }
+      if (responds(o, "allValues")) { for (const v of o.allValues()) walk(v, depth + 1); return; }
+      if (responds(o, "count") && responds(o, "objectAtIndex:")) for (let i = 0; i < Math.min(Number(o.count()), 60); i++) walk(o.objectAtIndex_(i), depth + 1);
+    };
+    walk(root, 0);
+    if (names.length) break;
+  }
+  say("configurations:", names.length ? names.join(", ") : "none found");
+  return names;
+}
+function statusOfName(n) {
+  const C = cls("NEVPNConnection"), sel = "createConnectionForEnabledEnterpriseConfigurationWithName:";
+  if (!C || !responds(C, sel)) return -1;
+  const c = C.call(sel, n); if (!c) return -1;
+  return Number(tryDo("status " + n, () => c.valueForKey_("status"), -1));
+}
+const statusSeen = {};
 const WAYS = [
-  ["enabled connection", () => {
+  ["connected configuration", () => {
+    for (const n of configNames()) {
+      const st = statusOfName(n);
+      if (statusSeen[n] !== st) { statusSeen[n] = st; say("status", n, st); }
+      if (st === 3) return n;
+    }
+    return null;
+  }],
+  ["selected configuration", () => {
     const C = cls("NEVPNConnection"); if (!C || !responds(C, "createConnectionForEnabledEnterpriseConfiguration")) return null;
-    // 0.2 log: the connection keeps the configuration's name in _configurationName ("Shadowrocket" on the test phone).
-    // That is the configuration selected in Settings, not necessarily the one that is connected (another app's VPN can be
-    // up while it stays selected). Its name is used only when this connection itself is connected (NEVPNStatusConnected, 3).
     const c = C.createConnectionForEnabledEnterpriseConfiguration(); if (!c) return null;
     const st = Number(tryDo("status", () => c.valueForKey_("status"), -1));
-    if (st !== 3) { if (lastStatus !== st) { lastStatus = st; say("selected VPN is not the connected one (status " + st + "): showing VPN"); } return null; }
-    lastStatus = st;
+    if (st !== 3) return null;
     const n = tryDo("configurationName", () => c.valueForKey_("configurationName"), null);
-    return n && String(n).length ? String(n) : nameOf(c);
+    return n && String(n).length ? String(n) : null;
   }],
 ];
 function vpnName() {
