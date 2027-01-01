@@ -1,0 +1,52 @@
+{
+ "id": "com.apext.stage",
+ "name": "Stage",
+ "version": "0.1",
+ "author": "ApexT",
+ "description": "Stage Manager style for jinsb's built-in MilkyWay windows: large continuous corners, traffic-light buttons, a rounded resize handle in the bottom-right corner, and a sidebar on the left for minimized windows. Needs MilkyWay switched on in jinsb. For iOS 27.",
+ "section": "SpringBoard",
+ "prefs": [
+  {
+   "key": "radius",
+   "title": "Window corner radius",
+   "kind": "slider",
+   "min": 10,
+   "max": 40,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "style",
+   "title": "Title bar",
+   "kind": "choice",
+   "default": "Dark",
+   "options": [
+    "Dark",
+    "Light"
+   ]
+  },
+  {
+   "key": "lights",
+   "title": "Traffic-light buttons",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "handle",
+   "title": "Resize handle in the bottom-right corner",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "sidebar",
+   "title": "Sidebar: minimized windows line up on the left",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "kind": "note",
+   "title": "Switch on MilkyWay in jinsb's Tweaks first, then open an app in a window (long press in the app switcher). The new title bar and buttons apply to windows opened after Stage starts."
+  }
+ ],
+ "script": "// Stage for jinsb (iOS 27), by ApexT. A look in the manner of Stage Manager for the windows of jinsb's built-in MilkyWay\n// (MilkyWay Reborn, a rewrite of MilkyWay2 by akusio). MilkyWay itself is native code inside jinsb and is not changed: this\n// script restyles its windows from outside, through MilkyWay's own theme object, its views and its own gesture handlers.\nconst say = (...a) => log(\"Stage:\", ...a);\nconst attempt = (what, fn, otherwise) => { try { return fn(); } catch (e) { say(what, \"failed:\", String(e)); return otherwise; } };\nconst can = (o, sel) => !!o && !!o.respondsToSelector_(sel);\nconst num = (k, d) => { const v = Number(pref(k)); return isFinite(v) && v > 0 ? v : d; };\nconst flag = (k, d) => { const v = pref(k); return v === null || v === undefined ? d : !!v; };\nlet on = true, set = {};\nfunction readSettings() { set = { radius: num(\"radius\", 24), dark: String(pref(\"style\") || \"Dark\") !== \"Light\", lights: flag(\"lights\", true), handle: flag(\"handle\", true), sidebar: flag(\"sidebar\", true) }; }\n\nconst color = (r, g, b, a) => cls(\"UIColor\").colorWithRed_green_blue_alpha_(r, g, b, a);\nconst RED = () => color(1.0, 0.373, 0.341, 1), YELLOW = () => color(0.996, 0.737, 0.18, 1), GREEN = () => color(0.157, 0.784, 0.251, 1);\nconst BAR = 30, DOT = 12;\n\n// ---- the theme: what MilkyWay reads when it makes a window (it reloads it from its plist each time, so this runs after that)\nfunction applyTheme(t) {\n  if (!on) return;\n  if (set.lights) {\n    t.setCloseButtonColor_(RED()); t.setMinButtonColor_(YELLOW()); t.setMaxButtonColor_(GREEN());\n    const y = (BAR - DOT) / 2;\n    t.setCloseButtonFrame_([12, y, DOT, DOT]); t.setMinButtonFrame_([32, y, DOT, DOT]); t.setMaxButtonFrame_([52, y, DOT, DOT]);\n    t.setCloseButtonCornerRadius_(DOT / 2); t.setMinButtonCornerRadius_(DOT / 2); t.setMaxButtonCornerRadius_(DOT / 2);\n    t.setCloseButtonAnchor_(5); t.setMinButtonAnchor_(5); t.setMaxButtonAnchor_(5);          // NSLayoutAttributeLeading\n  }\n  t.setTitleBarHeight_(BAR);\n  t.setTitleLabelFontSize_(13);\n  t.setTitleBarColor_(set.dark ? color(0.15, 0.15, 0.17, 0.96) : color(0.96, 0.96, 0.97, 0.96));\n  t.setTitleLabelColor_(set.dark ? color(0.92, 0.92, 0.94, 1) : color(0.2, 0.2, 0.22, 1));\n}\nlet themeHooked = false;\nfunction hookTheme() {\n  if (themeHooked || !cls(\"MWThemeManager\")) return; themeHooked = true;\n  attempt(\"theme hook\", () => hook(\"MWThemeManager\", \"reload\", (self, orig) => { orig(); attempt(\"theme\", () => applyTheme(self)); }));\n  attempt(\"theme now\", () => { const t = cls(\"MWThemeManager\").sharedInstance(); t.reload(); });\n}\n\n// ---- each window\nconst state = {};          // by the window's hash: { styled, handle, inSidebar, back }\nfunction windows() { return attempt(\"windows\", () => views(\"MWWindowView\"), []) || []; }\nfunction corners(w, r) { const l = w.layer(); l.setCornerRadius_(r); if (can(l, \"setCornerCurve:\")) l.setCornerCurve_(\"continuous\"); l.setBorderWidth_(0); }\n\n// The corner handle: MilkyWay's own resize view (with its own pan gesture, so no new gesture is needed) moves out of the title bar\n// into a clipping box in the window's bottom-right corner, with an arc that follows the rounded corner drawn over it.\n// (MilkyWay re-centres that view vertically in its parent at each layout: inside the 34 pt box it stays in the box.)\nconst HS = 34;\nfunction makeHandle(w) {\n  const r = set.radius, inset = 6, d = 2 * r;\n  const box = cls(\"UIView\").alloc().initWithFrame_([0, 0, HS, HS]);\n  box.setClipsToBounds_(1); box.setAutoresizingMask_(1 | 8);\n  const sc = w.sizeChanger();\n  if (sc) { sc.setBackgroundColor_(color(0, 0, 0, 0)); sc.setHidden_(0); box.addSubview_(sc); sc.setFrame_([5, 5, 24, 24]); }\n  const arc = cls(\"UIView\").alloc().initWithFrame_([HS - inset - d, HS - inset - d, d, d]);\n  arc.setUserInteractionEnabled_(0);\n  const l = arc.layer(); l.setCornerRadius_(r); if (can(l, \"setCornerCurve:\")) l.setCornerCurve_(\"continuous\");\n  const cg = color(1, 1, 1, 0.6).CGColor();\n  if (cg) { l.setBorderWidth_(4); l.setBorderColor_(cg); } else say(\"no CGColor: the handle has no arc\");\n  box.addSubview_(arc);\n  return box;\n}\nfunction placeHandle(w, box) { const b = w.bounds(); box.setFrame_([b[2] - HS, b[3] - HS, HS, HS]); }\nfunction dropHandle(w, st) {\n  const sc = w.sizeChanger(), bar = w.titleBar();\n  if (sc && bar) { bar.addSubview_(sc); const bw = bar.bounds()[2]; sc.setFrame_([bw - 24, 0, 24, 24]); sc.setAutoresizingMask_(1); sc.setBackgroundColor_(color(0.5, 0.5, 0.5, 0.25)); }\n  if (st.handle) { st.handle.removeFromSuperview(); st.handle = null; }\n}\n\nfunction style(w, st) {\n  corners(w, set.radius);\n  if (set.lights) for (const b of [w.closeButton(), w.minButton(), w.maxButton()]) if (b) { b.layer().setCornerRadius_(b.bounds()[2] / 2); b.setAutoresizingMask_(4); }\n  const label = w.titleLabel(); if (label) label.setFont_(cls(\"UIFont\").systemFontOfSize_weight_(13, 0.3));\n  if (set.handle) { st.handle = makeHandle(w); w.addSubview_(st.handle); placeHandle(w, st.handle); }\n  st.styled = true;\n}\nfunction unstyle(w, st) {\n  corners(w, 5);\n  if (st.handle) dropHandle(w, st);\n  if (st.inSidebar && st.back) { const f = w.frame(); w.setFrame_([st.back[0], st.back[1], f[2], f[3]]); }\n  st.styled = false; st.inSidebar = false;\n}\n\n// ---- sidebar: minimized windows (MilkyWay's title-bar pills) line up on the left edge; tapping one opens it where it was\nconst SIDE_X = 10, SIDE_TOP = 140, SIDE_GAP = 12;\nfunction tick() {\n  if (!cls(\"MWWindowView\")) return;\n  hookTheme();\n  const list = windows(), seen = {};\n  let slot = 0;\n  for (const w of list) {\n    const key = String(w.hash()); seen[key] = true;\n    const st = state[key] || (state[key] = { styled: false, handle: null, inSidebar: false, back: null });\n    if (!on) { if (st.styled) attempt(\"unstyle\", () => unstyle(w, st)); continue; }\n    if (!st.styled) attempt(\"style\", () => style(w, st));\n    const open = !!w.isOpen();\n    if (st.handle) { st.handle.setHidden_(open ? 0 : 1); if (open) placeHandle(w, st.handle); }\n    if (!open) {\n      corners(w, 10);\n      if (set.sidebar) {\n        const f = w.frame();\n        if (!st.inSidebar) { st.back = [f[0], f[1]]; st.inSidebar = true; }\n        const y = SIDE_TOP + slot * (f[3] + SIDE_GAP); slot++;\n        if (Math.abs(f[0] - SIDE_X) > 0.5 || Math.abs(f[1] - y) > 0.5) w.setFrame_([SIDE_X, y, f[2], f[3]]);\n      }\n    } else {\n      if (st.inSidebar) {          // opened from the sidebar: back to where it was once MilkyWay's 0.2 s animation is done\n        st.inSidebar = false; const back = st.back;\n        if (back) after(0.3, () => attempt(\"back\", () => { for (const v of windows()) if (String(v.hash()) === key && v.isOpen()) { const f = v.frame(); v.setFrame_([back[0], back[1], f[2], f[3]]); } }));\n      }\n      corners(w, set.radius);\n    }\n  }\n  for (const k of Object.keys(state)) if (!seen[k]) delete state[k];\n}\n\nlet warned = false;\nfunction start() {\n  readSettings();\n  if (!cls(\"MWWindowView\")) { if (!warned) { warned = true; say(\"MilkyWay is not running: switch it on in jinsb's Tweaks, then open an app in a window\"); } return; }\n  warned = false;\n}\nfunction restyleAll() {              // settings changed: redo every window\n  for (const w of windows()) { const st = state[String(w.hash())]; if (st && st.styled) attempt(\"unstyle\", () => unstyle(w, st)); }\n  if (cls(\"MWThemeManager\")) attempt(\"theme reload\", () => cls(\"MWThemeManager\").sharedInstance().reload());\n}\nstart();\nevery(0.5, () => attempt(\"tick\", tick));\nevery(5, () => attempt(\"start\", start));\nonPrefs(() => { readSettings(); restyleAll(); });\nonSwitch(v => { on = v; readSettings(); if (!on) { attempt(\"tick\", tick); restyleAll(); } });\nsay(\"started 0.1\");\n"
+}

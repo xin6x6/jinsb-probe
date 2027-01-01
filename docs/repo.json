@@ -51,6 +51,16 @@
    "section": "SpringBoard",
    "file": "packages/com.apext.ipaddockplus-0.6.1.json",
    "sha256": "7f35647e2bd598ec001d3e55bf5b1e230c6df98d3d25dfec6636ea0ea5a9008b"
+  },
+  {
+   "id": "com.apext.stage",
+   "name": "Stage",
+   "version": "0.1",
+   "author": "ApexT",
+   "description": "Stage Manager style for jinsb's built-in MilkyWay windows: large continuous corners, traffic-light buttons, a rounded resize handle in the bottom-right corner, and a sidebar on the left for minimized windows. Needs MilkyWay switched on in jinsb. For iOS 27.",
+   "section": "SpringBoard",
+   "file": "packages/com.apext.stage-0.1.json",
+   "sha256": "f3ff0b0192621e3c866151e926d7f0781d75119a5e3d72a932d16e5d26dd6c12"
   }
  ]
 }

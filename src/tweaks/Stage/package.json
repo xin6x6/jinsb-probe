@@ -1,0 +1,16 @@
+{
+  "id": "com.apext.stage",
+  "name": "Stage",
+  "version": "0.1",
+  "author": "ApexT",
+  "section": "SpringBoard",
+  "description": "Stage Manager style for jinsb's built-in MilkyWay windows: large continuous corners, traffic-light buttons, a rounded resize handle in the bottom-right corner, and a sidebar on the left for minimized windows. Needs MilkyWay switched on in jinsb. For iOS 27.",
+  "prefs": [
+    { "key": "radius", "title": "Window corner radius", "kind": "slider", "min": 10, "max": 40, "step": 1, "default": 24 },
+    { "key": "style", "title": "Title bar", "kind": "choice", "default": "Dark", "options": ["Dark", "Light"] },
+    { "key": "lights", "title": "Traffic-light buttons", "kind": "switch", "default": true },
+    { "key": "handle", "title": "Resize handle in the bottom-right corner", "kind": "switch", "default": true },
+    { "key": "sidebar", "title": "Sidebar: minimized windows line up on the left", "kind": "switch", "default": true },
+    { "kind": "note", "title": "Switch on MilkyWay in jinsb's Tweaks first, then open an app in a window (long press in the app switcher). The new title bar and buttons apply to windows opened after Stage starts." }
+  ]
+}
