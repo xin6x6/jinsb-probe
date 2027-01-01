@@ -1,16 +1,14 @@
 {
   "id": "com.apext.stage",
   "name": "Stage",
-  "version": "0.1",
+  "version": "0.2",
   "author": "ApexT",
   "section": "SpringBoard",
-  "description": "Stage Manager style for jinsb's built-in MilkyWay windows: large continuous corners, traffic-light buttons, a rounded resize handle in the bottom-right corner, and a sidebar on the left for minimized windows. Needs MilkyWay switched on in jinsb. For iOS 27.",
+  "description": "Stage Manager look for app windows: no title bar, traffic lights, large continuous corners, a corner resize arc, and a Dock of app icons you can drag to any edge; tap an icon to bring its window to the front. Uses jinsb's built-in MilkyWay only to host the windows: none of its own interface shows. For iOS 27.",
   "prefs": [
-    { "key": "radius", "title": "Window corner radius", "kind": "slider", "min": 10, "max": 40, "step": 1, "default": 24 },
-    { "key": "style", "title": "Title bar", "kind": "choice", "default": "Dark", "options": ["Dark", "Light"] },
-    { "key": "lights", "title": "Traffic-light buttons", "kind": "switch", "default": true },
-    { "key": "handle", "title": "Resize handle in the bottom-right corner", "kind": "switch", "default": true },
-    { "key": "sidebar", "title": "Sidebar: minimized windows line up on the left", "kind": "switch", "default": true },
-    { "kind": "note", "title": "Switch on MilkyWay in jinsb's Tweaks first, then open an app in a window (long press in the app switcher). The new title bar and buttons apply to windows opened after Stage starts." }
+    { "key": "radius", "title": "Window corner radius", "kind": "slider", "min": 12, "max": 40, "step": 1, "default": 26 },
+    { "key": "dock", "title": "App Dock (drag it to an edge)", "kind": "switch", "default": true },
+    { "key": "dockSize", "title": "Dock icon size", "kind": "slider", "min": 32, "max": 56, "step": 2, "default": 44 },
+    { "kind": "note", "title": "Switch on MilkyWay in jinsb's Tweaks, then open an app in a window (long press in the app switcher). Yellow hides a window into the Dock, green fills the screen, red closes it. Windows opened before Stage started keep a strip at the top." }
   ]
 }
