@@ -5,12 +5,12 @@
   {
    "id": "com.apext.dockedge",
    "name": "Dock Edge (experimental)",
-   "version": "0.1",
+   "version": "0.2",
    "author": "ApexT",
-   "description": "Tries to put the dock on the right or left edge via SpringBoard's own dockEdge. Switch off to restore.",
+   "description": "Puts the dock on the right/left via dockEdge, logs layout info, and can try a landscape icon-list orientation. Switch off to restore.",
    "section": "Experiments",
-   "file": "packages/com.apext.dockedge-0.1.json",
-   "sha256": "aeeff87e12ebebaa4a420bc4e490f6e721b442ebab965070e653d19cf8741273"
+   "file": "packages/com.apext.dockedge-0.2.json",
+   "sha256": "7ca1f05370b3870c83633719e7fe0014297d84065332525c1d8c3e6534fb73a2"
   },
   {
    "id": "com.apext.dockprobe",

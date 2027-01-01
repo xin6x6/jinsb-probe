@@ -1,12 +1,35 @@
 {
   "id": "com.apext.dockedge",
   "name": "Dock Edge (experimental)",
-  "version": "0.1",
+  "version": "0.2",
   "author": "ApexT",
   "section": "Experiments",
-  "description": "Tries to put the dock on the right or left edge via SpringBoard's own dockEdge. Switch off to restore.",
+  "description": "Puts the dock on the right/left via dockEdge, logs layout info, and can try a landscape icon-list orientation. Switch off to restore.",
   "prefs": [
-    { "key": "edge", "title": "Edge", "kind": "choice", "default": "Right", "options": ["Right", "Left"] },
-    { "kind": "note", "title": "Experimental: the portrait layout may look wrong. Switch the tweak off to restore, or respring." }
+    {
+      "key": "edge",
+      "title": "Edge",
+      "kind": "choice",
+      "default": "Right",
+      "options": [
+        "Right",
+        "Left"
+      ]
+    },
+    {
+      "key": "listOrientation",
+      "title": "Icon list orientation (experiment)",
+      "kind": "choice",
+      "default": "Off",
+      "options": [
+        "Off",
+        "3",
+        "4"
+      ]
+    },
+    {
+      "kind": "note",
+      "title": "Try 3 or 4 to make SpringBoard lay the dock icons out as in landscape. Switch the tweak off to restore, or respring."
+    }
   ]
 }

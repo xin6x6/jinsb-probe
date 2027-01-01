@@ -1,0 +1,36 @@
+{
+ "id": "com.apext.dockedge",
+ "name": "Dock Edge (experimental)",
+ "version": "0.2",
+ "author": "ApexT",
+ "description": "Puts the dock on the right/left via dockEdge, logs layout info, and can try a landscape icon-list orientation. Switch off to restore.",
+ "section": "Experiments",
+ "prefs": [
+  {
+   "key": "edge",
+   "title": "Edge",
+   "kind": "choice",
+   "default": "Right",
+   "options": [
+    "Right",
+    "Left"
+   ]
+  },
+  {
+   "key": "listOrientation",
+   "title": "Icon list orientation (experiment)",
+   "kind": "choice",
+   "default": "Off",
+   "options": [
+    "Off",
+    "3",
+    "4"
+   ]
+  },
+  {
+   "kind": "note",
+   "title": "Try 3 or 4 to make SpringBoard lay the dock icons out as in landscape. Switch the tweak off to restore, or respring."
+  }
+ ],
+ "script": "// dockEdge is a UIRectEdge: 2 = left, 4 = bottom, 8 = right.\nfunction safe(label, fn) {\n  try { return fn(); } catch (e) { log(\"DockEdge\", label, \"ERROR\", String(e)); return null; }\n}\n\nlet orig = null;\nfunction readOrig() {\n  if (orig !== null) return;\n  const r = views(\"SBRootFolderView\")[0];\n  if (!r) return;\n  safe(\"read\", () => { orig = Number(r.dockEdge()); log(\"DockEdge original edge =\", orig); });\n}\n\nfunction want(on) {\n  if (!on) return orig === null ? 4 : orig;\n  return String(pref(\"edge\")) === \"Left\" ? 2 : 8;\n}\n\nfunction apply(on) {\n  readOrig();\n  const w = want(on);\n  for (const root of views(\"SBRootFolderView\")) {\n    safe(\"root\", () => {\n      if (Number(root.dockEdge()) !== w) {\n        root.setDockEdge_(w);\n        root.updateDockViewOrientation();\n        root.setNeedsLayout();\n        root.layoutIfNeeded();\n        log(\"DockEdge root ->\", w, \"now\", Number(root.dockEdge()));\n      }\n    });\n  }\n  for (const dock of views(\"SBDockView\")) {\n    safe(\"dock\", () => {\n      if (Number(dock.dockEdge()) !== w) {\n        dock.setDockEdge_(w);\n        dock.setNeedsLayout();\n        log(\"DockEdge dock ->\", w, \"now\", Number(dock.dockEdge()));\n      }\n    });\n    safe(\"frame\", () => log(\"DockEdge dock frame\", JSON.stringify(dock.frame())));\n  }\n}\n\nlet on = true;\napply(on);\nonPrefs(() => apply(on));\nonSwitch(state => { on = state; apply(on); });\nevery(3, () => apply(on));\nlog(\"DockEdge started\");\n\n// ---- v0.2: layout probe and orientation experiment ----\nlet origOri = null;\nfunction applyOrientation(on) {\n  const l = views(\"SBDockIconListView\")[0];\n  if (!l) return;\n  safe(\"ori-read\", () => {\n    if (origOri === null) { origOri = Number(l.orientation()); log(\"DockEdge list orientation orig =\", origOri); }\n  });\n  if (origOri === null) return;\n  const mode = String(pref(\"listOrientation\"));\n  const w = (on && mode !== \"Off\") ? Number(mode) : origOri;\n  safe(\"ori\", () => {\n    if (Number(l.orientation()) !== w) {\n      l.setOrientation_(w);\n      l.layoutIconsNow();\n      log(\"DockEdge list orientation ->\", w, \"now\", Number(l.orientation()));\n    }\n  });\n}\n\nfunction dumpTree(v, d, maxD) {\n  log(\"DockEdge tree\", \"  \".repeat(d) + String(v.class()), JSON.stringify(v.frame()));\n  if (d >= maxD) return;\n  const subs = v.subviews();\n  let n = 0;\n  for (const s of subs) { if (n++ >= 8) break; safe(\"sub\", () => dumpTree(s, d + 1, maxD)); }\n}\n\nconst re2 = /orient|grid|column|row|axis|vertical|horizontal|layoutconfig|iconlayout|edge/i;\nfunction probeOnce() {\n  for (const dock of views(\"SBDockView\")) safe(\"tree\", () => dumpTree(dock, 0, 3));\n  for (const n of [\"SBDockIconListView\", \"SBIconListGridLayoutConfiguration\", \"SBHIconGridSizeClassSet\"]) {\n    safe(n, () => {\n      const c = cls(n);\n      log(\"DockEdge class\", n, c ? \"EXISTS\" : \"missing\");\n      if (!c) return;\n      const lines = String(c._shortMethodDescription()).split(\"\\n\").filter(l => re2.test(l));\n      for (const l of lines.slice(0, 60)) log(\"DockEdge m\", n, l.trim().slice(0, 200));\n    });\n  }\n  safe(\"iv\", () => {\n    const l = views(\"SBDockIconListView\")[0];\n    if (l) log(\"DockEdge ivars\", String(l._ivarDescription()).split(\"\\n\").filter(x => re2.test(x)).slice(0, 30).join(\" | \"));\n  });\n}\nprobeOnce();\napplyOrientation(on);\nonPrefs(() => applyOrientation(on));\nonSwitch(state => applyOrientation(state));\nevery(3, () => applyOrientation(on));\n"
+}
