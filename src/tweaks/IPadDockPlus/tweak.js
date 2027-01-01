@@ -2,7 +2,7 @@
 // which is derived from iPad Dock of Larp (AGPL-3.0; Cyanide by kolbicz, floating dock by Banana). This file is AGPL-3.0 as
 // well: see LICENSE in this tweak's folder and https://github.com/xin6x6/jinsb-probe.
 // Changes (ApexT): an option to remove the App Library page (after Cyanide's Disable App Library), a folder / Dock trace, and an
-// experimental switch that keeps the Dock down while a folder is open, for the folder that shifts after an app closes.
+// fix that holds back the Dock SpringBoard presents while a folder comes back after an app closes (the folder shift).
 // Lumid's code below is unchanged except where marked "ApexT".
 // iPad Dock for jinsb (iOS 27), after iPad Dock of Larp (AGPL-3.0; Cyanide by kolbicz, floating dock by Banana): SpringBoard's own
 // floating Dock of the iPad with recent apps and the App Library, on an iPhone. The steps are Larp's, in Larp's order.
@@ -13,7 +13,7 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
-function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: flag("keepDown", true), trace: flag("trace", false) }; }   // ApexT: three more
+function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: flag("keepDown", true), hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, trace: flag("trace", false) }; }   // ApexT: three more
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
   if (!gates) { if (!on) return; const c = cls(CTL); gates = ["isFloatingDockSupported", "isFloatingDockUtilitiesSupported"].filter(s => can(c, s)).map(s => always("+" + CTL, s, 1)).filter(Boolean); if (!gates.length) throw new Error("no gate"); }
@@ -95,36 +95,41 @@ function rootParts() {
 }
 function relayout(p) { attempt("page layout", () => { for (const v of [get(p.rfc, "view"), p.rfv]) if (v) v.setNeedsLayout(); }); }
 function page(hide) {
-  const v = cls("SBRootFolderView");
+  // iOS 27 (probe 2027-01-01): SBRootFolderView -trailingCustomPageCount is the number of pages past the last home screen (the
+  // App Library). Answering 0 hides it; turning the answer off brings it back. The controllers themselves are left alone.
   if (pageGates === null && hide) {
-    const sels = ["_trailingCustomPageCount", "_trailingCustomViewShouldBeIndicatedInPageControl"].filter(s => v && v.instancesRespondToSelector_(s));
-    pageGates = sels.length === 2 ? sels.map(s => always("SBRootFolderView", s, 0)).filter(Boolean) : [];
-    say("App Library page:", pageGates.length ? "hidden by answering 0 (" + sels.join(", ") + ")" : "no page-count method, emptying the trailing controllers");
+    const v = cls("SBRootFolderView"), sel = "trailingCustomPageCount";
+    pageGates = v && v.instancesRespondToSelector_(sel) ? [always("SBRootFolderView", sel, 0)].filter(Boolean) : [];
+    say("App Library page:", pageGates.length ? "hidden by answering 0 to " + sel : "no " + sel + " on this iOS, left as it is");
   }
-  if (pageGates && pageGates.length) {
-    for (const g of pageGates) g(hide);
-    relayout(rootParts());
-    return;
-  }
-  if (!hide) { if (pageEmptied) say("App Library page: respring to bring it back"); return; }
-  if (pageEmptied) return;
-  const p = rootParts();
-  for (const o of [p.rfc, p.rfv]) if (can(o, "setTrailingCustomViewControllers:")) { o.call("setTrailingCustomViewControllers:", []); pageEmptied = true; }
-  say("App Library page:", pageEmptied ? "trailing controllers emptied" : "nothing to change on this iOS");
-  if (!pageEmptied) probeLibrary();
-  if (pageEmptied) relayout(p);
+  if (!pageGates || !pageGates.length) return;
+  for (const g of pageGates) g(hide);
+  relayout(rootParts());
 }
 
 // Present / dismiss of the floating Dock, with a timestamp; and, if asked, the Dock coming up without animation.
-let hooksDone = false;
+let hooksDone = false, bypass = false, held = 0, lastOpen = 0;
+// When a folder was last seen open (checked every 0.2 s while the fix is on).
+every(0.2, () => { if (set.keepDown && folderOpen() === true) lastOpen = Date.now(); });
 const PRESENT = "presentFloatingDockIfDismissedAnimated:presentationSource:completionHandler:", DISMISS = "dismissFloatingDockIfPresentedAnimated:completionHandler:";
 function hooks() {
   if (hooksDone) return; hooksDone = true;
   const c = cls(CTL);
   if (c && c.instancesRespondToSelector_(PRESENT)) attempt("present hook", () => hook(CTL, PRESENT, (self, orig, animated, source, handler) => {
-    const open = set.keepDown || set.trace ? folderOpen() : null, skip = set.keepDown && open === true;
-    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, "folder open", open, skip ? "-> kept down" : "");
-    return skip ? undefined : orig();
+    // Seen in the 0.2.1 trace: coming back from an app opened in a folder, SpringBoard briefly reports no open folder, presents the
+    // Dock, then brings the folder back and dismisses the Dock again, about a second later. So a present that comes while a folder
+    // was open moments ago is held back and made only if the folder has not come back by then.
+    const recent = Date.now() - lastOpen < 1500, hold = set.keepDown && !bypass && !handler && recent;
+    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, "folder open", folderOpen(), "recently", recent, hold ? "-> held " + set.hold + " s" : "");
+    if (!hold) return orig();
+    const mine = ++held;
+    after(set.hold, () => attempt("held present", () => {
+      if (mine !== held) return;
+      const open = folderOpen() === true, up = can(self, "isFloatingDockPresented") && !!self.isFloatingDockPresented();
+      if (set.trace) say(ms(), "held present: folder open", open, "presented", up, open || up ? "-> dropped" : "-> made now");
+      if (open || up) return;
+      bypass = true; try { self.call(PRESENT, animated, source, null); } finally { bypass = false; }
+    }));
   }));
   if (c && c.instancesRespondToSelector_(DISMISS)) attempt("dismiss hook", () => hook(CTL, DISMISS, (self, orig, animated, handler) => {
     if (set.trace) say(ms(), "Dock dismiss animated", animated);
@@ -139,19 +144,6 @@ function folderOpen() {
   const rfc = get(m, "rootFolderController");
   if (can(rfc, "innerFolderController")) return !!rfc.innerFolderController();
   return null;
-}
-
-// Neither of Cyanide's ways to remove the App Library page exists on this iOS: list the candidate methods once.
-let probed = false;
-function probeLibrary() {
-  if (probed) return; probed = true;
-  const re = /trailing|library|custompage|pagecount/i;
-  for (const n of ["SBRootFolderView", "SBRootFolderController", "SBHIconManager", "SBIconController", "SBRootFolderControllerConfiguration"]) attempt("probe " + n, () => {
-    const c = cls(n); if (!c) { say("probe", n, "missing"); return; }
-    const lines = String(c._shortMethodDescription()).split("\n").filter(x => re.test(x));
-    say("probe", n, lines.length, "matches");
-    for (const x of lines.slice(0, 40)) say("probe", n, x.trim().slice(0, 170));
-  });
 }
 
 // A trace of the folder's place on screen, the Dock and the front app, written when it changes (folder views looked up on every tick).
