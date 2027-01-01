@@ -291,23 +291,33 @@ function readBanner(dest, p) {
            subtitle: str(responds(c, "subtitle") ? c.subtitle() : ""), message: str(responds(c, "message") ? c.message() : "") };
 }
 
-function methods(name, re, max) {
-  const c = cls(name); if (!c) { say("probe", name, "missing"); return; }
-  const lines = String(c._shortMethodDescription()).split("\n").filter(x => re.test(x));
-  say("probe", name, lines.length, "matches");
-  for (const x of lines.slice(0, max || 40)) say("probe", name, x.trim().slice(0, 190));
+function methods(name, max) {
+  const c = cls(name); if (!c) { say("map", name, "missing"); return; }
+  const lines = String(c._shortMethodDescription()).split("\n").map(x => x.trim()).filter(x => /^[-+@]/.test(x));
+  say("map", name, lines.length, "lines");
+  for (const x of lines.slice(0, max || 80)) say("map", name, x.slice(0, 200));
 }
 function probe() {
   if (probed) return; probed = true;
-  const init = /init|\+ \(|provider|content|element|identifier|layout/i;
-  methods("SBSystemApertureProvidedContentElement", init);
-  methods("SBAlertProvidedContentElement", init);
-  methods("SBUISystemApertureContentProvider", init);
-  methods("SBUISystemApertureContentViewProvider", init);
-  methods("SBUISystemApertureTextContentProvider", init, 20);
-  methods("SBUISystemApertureImageContentProvider", init, 20);
+  for (const n of ["SBAlertProvidedContentElement", "SBSystemApertureProvidedContentElement", "SBUISystemApertureContentProvider",
+                   "SBUISystemApertureTextContentProvider", "SBUISystemApertureImageContentProvider", "SBUISystemApertureCAPackageContentProvider",
+                   "SBUISystemApertureViewContentProvider", "SBUISystemApertureContentViewProvider"]) methods(n);
 }
-
+// A live alert element, taken apart once: its content provider and every view provider in it, with their ivars.
+let mapped = 0;
+function ivars(tag, o, max) {
+  if (!o) { say(tag, "nil"); return; }
+  say(tag, String(o.class()));
+  tryDo(tag, () => { for (const l of String(o._ivarDescription()).split("\n").slice(1, max || 30)) say(tag, "  " + l.trim().slice(0, 170)); });
+}
+function mapElement(e) {
+  if (mapped++ >= 2) return;
+  const cp = responds(e, "contentProvider") ? e.contentProvider() : null;
+  ivars("cp", cp, 40);
+  if (!cp) return;
+  for (const s of ["leadingContentViewProvider", "trailingContentViewProvider", "primaryContentViewProvider", "secondaryContentViewProvider", "minimalContentViewProvider", "actionContentViewProvider"])
+    if (responds(cp, s)) tryDo(s, () => ivars("vp " + s, cp.call(s), 25));
+}
 function describeElement(e) {
   const out = [String(e.class())];
   for (const s of ["elementIdentifier", "clientIdentifier", "contentProvider", "preferredLayoutMode", "maximumLayoutMode"])
@@ -325,7 +335,7 @@ function hooks() {
   const C = "SBSystemApertureController", R = "registerElement:";
   if (cls(C) && cls(C).instancesRespondToSelector_(R)) hook(C, R, (self, orig, e) => {
     if (notifyOn && elementsSeen++ < 15) tryDo("element", () => {
-      say("element registered:", describeElement(e));
+      say("element registered:", describeElement(e)); mapElement(e);
       if (elementsSeen <= 3) tryDo("ivars", () => { for (const l of String(e._ivarDescription()).split("\n").slice(0, 25)) say("  ivar", l.trim().slice(0, 160)); });
     });
     return orig();
@@ -335,7 +345,7 @@ function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify
 apply();
 onPrefs(apply);
 onSwitch(s => { running = s; apply(); });
-say("notifications part started 0.2");
+say("notifications part started 0.3");
 
 })();
 onPrefs(() => { for (const f of BDI_PREFS) try { f(); } catch (e) { log("BDI: settings failed:", String(e)); } });
