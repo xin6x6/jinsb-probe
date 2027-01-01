@@ -25,12 +25,12 @@
   {
    "id": "com.apext.homerotate",
    "name": "Home Rotate (experimental)",
-   "version": "0.5",
+   "version": "0.6",
    "author": "ApexT",
-   "description": "整页横屏实验版。更新前关闭 0.4 和 Dock Edge，重启 SpringBoard 后再开启。桌面独立状态栏才会调整，真机适配中。",
+   "description": "整页横屏实验版。仅重排桌面页和 Dock，适配独立文件夹。共享状态栏仍遵循系统方向。",
    "section": "Experiments",
-   "file": "packages/com.apext.homerotate-0.5.json",
-   "sha256": "4f401a11432666fd0fb66b340a54a849c7b8eb088b2bd4dfa807a9ff8a25b657"
+   "file": "packages/com.apext.homerotate-0.6.json",
+   "sha256": "b9c3310641548a698614a1604cfbcac5ef8f9eb79c9e64a8ce840e2eebdebe83"
   },
   {
    "id": "com.apext.ipaddock",
