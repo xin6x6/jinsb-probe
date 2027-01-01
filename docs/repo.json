@@ -5,12 +5,12 @@
   {
    "id": "com.apext.dockedge",
    "name": "Dock Edge (experimental)",
-   "version": "0.8",
+   "version": "0.9",
    "author": "ApexT",
-   "description": "Dock on the right/left edge, staged 1 x 4 grid, hide glass, trace, and a guard that skips dock layout updates whose metrics are infinite (prevents the scroll crash).",
+   "description": "Dock on the right/left edge, staged 1 x 4 grid with centered icons, hide glass, trace, and a guard against infinite layout metrics.",
    "section": "Experiments",
-   "file": "packages/com.apext.dockedge-0.8.json",
-   "sha256": "6270cb35fa40a1eff6489aa05dee59e9574c9816e77f483e9adca0080906a96c"
+   "file": "packages/com.apext.dockedge-0.9.json",
+   "sha256": "c9e4a3290aa35d5e3148a75bf2084b996d475d1a0a457bed9ad588a4933f2c07"
   },
   {
    "id": "com.apext.dockprobe",

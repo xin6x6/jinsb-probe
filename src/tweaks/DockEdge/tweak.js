@@ -7,6 +7,7 @@ let origEdge = null;
 let origCfg = null;
 let modelProbed = false;
 let patched = false;
+let origInsets = null;
 
 function dockList() { return views("SBDockIconListView")[0]; }
 
@@ -104,6 +105,33 @@ function setGrid(l, c, m, cols, rows) {
   return true;
 }
 
+// The dock's left/right layout insets (29 pt) are sized for a wide bottom dock; in the narrow side strip they push the icons
+// to one side. Equal insets of (width - icon) / 2 centre them.
+function centerIcons(l, c) {
+  safe("center", () => {
+    if (origInsets === null) {
+      origInsets = { p: c.portraitLayoutInsets(), l: c.landscapeLayoutInsets() };
+      log("DockEdge original insets", JSON.stringify(origInsets));
+    }
+    const w = Number(l.bounds()[2]);
+    const first = l.subviews()[0];
+    const iw = first ? Number(first.frame()[2]) : 75;
+    const side = Math.max(0, (w - iw) / 2);
+    log("DockEdge STEP centre icons: list width", w, "icon", iw, "side inset", side);
+    c.setPortraitLayoutInsets_([origInsets.p[0], side, origInsets.p[2], side]);
+    c.setLandscapeLayoutInsets_([origInsets.l[0], side, origInsets.l[2], side]);
+  });
+}
+
+function restoreInsets(c) {
+  if (origInsets === null) return;
+  safe("restore-insets", () => {
+    log("DockEdge STEP restore insets");
+    c.setPortraitLayoutInsets_(origInsets.p);
+    c.setLandscapeLayoutInsets_(origInsets.l);
+  });
+}
+
 function applyGrid(on) {
   const l = dockList();
   if (!l) return;
@@ -122,10 +150,12 @@ function applyGrid(on) {
       log("DockEdge STEP set grid config + model", JSON.stringify(want), "stage", st);
       if (!setGrid(l, c, m, 1, 4)) return;
       patched = true;
+      centerIcons(l, c);
     } else {
       log("DockEdge STEP restore grid config + model", JSON.stringify(origCfg));
       if (!setGrid(l, c, m, origCfg.pc, origCfg.pr)) return;
       patched = false;
+      restoreInsets(c);
     }
     log("DockEdge STEP grid done", JSON.stringify(readCfg(c)), "max", Number(m.maxNumberOfIcons()));
     if (st >= 2 || !vertical) { log("DockEdge STEP setIconsNeedLayout"); l.setIconsNeedLayout(); log("DockEdge STEP setIconsNeedLayout done"); }
@@ -158,7 +188,7 @@ onPrefs(apply);
 onSwitch(state => { on = state; apply(); });
 every(3, apply);
 after(1, () => { probeModel(); report("t+1"); });
-log("DockEdge started v0.8");
+log("DockEdge started v0.9");
 
 // ---- v0.7: read-only trace of every dock icon layout update (last lines before a crash show the numbers) ----
 let traceSeq = 0;
