@@ -5,12 +5,12 @@
   {
    "id": "com.apext.dockedge",
    "name": "Dock Edge (experimental)",
-   "version": "0.4",
+   "version": "0.5",
    "author": "ApexT",
-   "description": "Puts the dock on the right/left via dockEdge and can re-grid its icons to 1 column x 4 rows. Switch off to restore.",
+   "description": "Dock on the right/left edge. Staged 1 x 4 icon grid (one step at a time) and an option to hide the dock glass.",
    "section": "Experiments",
-   "file": "packages/com.apext.dockedge-0.4.json",
-   "sha256": "668f6e8eed3f8a7028a4cd8fd7feb35442cc00a60e4499b55ca0db8acc2f5815"
+   "file": "packages/com.apext.dockedge-0.5.json",
+   "sha256": "957f72a6c622c5bac0ab5ca3ff06c7c8c68f3dbd7720338ee0c9c02dd64d2e11"
   },
   {
    "id": "com.apext.dockprobe",
