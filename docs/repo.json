@@ -35,12 +35,12 @@
   {
    "id": "com.apext.ipaddockplus",
    "name": "iPad Dock Plus",
-   "version": "0.1",
+   "version": "0.2",
    "author": "Lumid (after Larp), modified by ApexT",
-   "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library button, plus an option to remove the App Library page, a trace and an experimental fix for the folder that shifts after an app closes. AGPL-3.0, after Lumid's iPad Dock 0.3. For iOS 27.",
+   "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library button, plus an experimental fix for the folder that shifts after an app closes, a probe for removing the App Library page, and a trace. AGPL-3.0, after Lumid's iPad Dock 0.3. For iOS 27.",
    "section": "SpringBoard",
-   "file": "packages/com.apext.ipaddockplus-0.1.json",
-   "sha256": "b0735e47889fc6b6e8974a966ddc1ba7e6e455cd7296759585ce3febae956bac"
+   "file": "packages/com.apext.ipaddockplus-0.2.json",
+   "sha256": "5a3f457546125a307f0faff3b2354b66e3345db1b65e1bf427ae9b3143dbf744"
   }
  ]
 }

@@ -2,7 +2,7 @@
 // which is derived from iPad Dock of Larp (AGPL-3.0; Cyanide by kolbicz, floating dock by Banana). This file is AGPL-3.0 as
 // well: see LICENSE in this tweak's folder and https://github.com/xin6x6/jinsb-probe.
 // Changes (ApexT): an option to remove the App Library page (after Cyanide's Disable App Library), a folder / Dock trace, and an
-// experimental switch that lets the Dock come up without animation, for the folder that shifts after an app closes.
+// experimental switch that keeps the Dock down while a folder is open, for the folder that shifts after an app closes.
 // Lumid's code below is unchanged except where marked "ApexT".
 // iPad Dock for jinsb (iOS 27), after iPad Dock of Larp (AGPL-3.0; Cyanide by kolbicz, floating dock by Banana): SpringBoard's own
 // floating Dock of the iPad with recent apps and the App Library, on an iPhone. The steps are Larp's, in Larp's order.
@@ -13,7 +13,7 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
-function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), fixReturn: flag("fixReturn", false), trace: flag("trace", false) }; }   // ApexT: three more
+function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: flag("keepDown", true), trace: flag("trace", false) }; }   // ApexT: three more
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
   if (!gates) { if (!on) return; const c = cls(CTL); gates = ["isFloatingDockSupported", "isFloatingDockUtilitiesSupported"].filter(s => can(c, s)).map(s => always("+" + CTL, s, 1)).filter(Boolean); if (!gates.length) throw new Error("no gate"); }
@@ -111,6 +111,7 @@ function page(hide) {
   const p = rootParts();
   for (const o of [p.rfc, p.rfv]) if (can(o, "setTrailingCustomViewControllers:")) { o.call("setTrailingCustomViewControllers:", []); pageEmptied = true; }
   say("App Library page:", pageEmptied ? "trailing controllers emptied" : "nothing to change on this iOS");
+  if (!pageEmptied) probeLibrary();
   if (pageEmptied) relayout(p);
 }
 
@@ -121,9 +122,9 @@ function hooks() {
   if (hooksDone) return; hooksDone = true;
   const c = cls(CTL);
   if (c && c.instancesRespondToSelector_(PRESENT)) attempt("present hook", () => hook(CTL, PRESENT, (self, orig, animated, source, handler) => {
-    const plain = set.fixReturn && !handler;
-    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, plain ? "-> without animation" : "");
-    return plain ? orig(false, source, handler) : orig();
+    const open = set.keepDown || set.trace ? folderOpen() : null, skip = set.keepDown && open === true;
+    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, "folder open", open, skip ? "-> kept down" : "");
+    return skip ? undefined : orig();
   }));
   if (c && c.instancesRespondToSelector_(DISMISS)) attempt("dismiss hook", () => hook(CTL, DISMISS, (self, orig, animated, handler) => {
     if (set.trace) say(ms(), "Dock dismiss animated", animated);
@@ -131,18 +132,51 @@ function hooks() {
   }));
 }
 
+// Whether a folder is open on the home screen (nil-safe; null when this iOS answers neither way).
+function folderOpen() {
+  const m = get(cls("SBIconController").sharedInstance(), "iconManager");
+  if (can(m, "hasOpenFolder")) return !!m.hasOpenFolder();
+  const rfc = get(m, "rootFolderController");
+  if (can(rfc, "innerFolderController")) return !!rfc.innerFolderController();
+  return null;
+}
+
+// Neither of Cyanide's ways to remove the App Library page exists on this iOS: list the candidate methods once.
+let probed = false;
+function probeLibrary() {
+  if (probed) return; probed = true;
+  const re = /trailing|library|custompage|pagecount/i;
+  for (const n of ["SBRootFolderView", "SBRootFolderController", "SBHIconManager", "SBIconController", "SBRootFolderControllerConfiguration"]) attempt("probe " + n, () => {
+    const c = cls(n); if (!c) { say("probe", n, "missing"); return; }
+    const lines = String(c._shortMethodDescription()).split("\n").filter(x => re.test(x));
+    say("probe", n, lines.length, "matches");
+    for (const x of lines.slice(0, 40)) say("probe", n, x.trim().slice(0, 170));
+  });
+}
+
 // A trace of the folder's place on screen, the Dock and the front app, written when it changes (folder views looked up every 2 s).
 const FOLDER_CLASSES = ["SBFloatyFolderView", "SBFolderContainerView", "SBFolderView"];
 let traceStop = null, tick = 0, folders = [], lastState = "";
 function rect(v) { const r = v.call("convertRect:toView:", v.bounds(), null); return r.map(n => Math.round(n)).join(","); }
+function layerInfo(v) {
+  const l = v.layer(), pl = get(l, "presentationLayer") || l;
+  return "pos " + pl.position().map(n => Math.round(n)).join(",") + " t " + v.transform().map(n => Math.round(n * 100) / 100).join(",");
+}
 function traceTick() {
   if (tick++ % 10 === 0) {
     folders = [];
-    for (const n of FOLDER_CLASSES) if (cls(n)) for (const v of views(n)) folders.push([n, v]);
+    for (const n of FOLDER_CLASSES) if (cls(n)) for (const v of views(n)) {
+      const r = attempt("folder rect", () => rect(v), "");
+      if (r && r !== "0,0,402,874" && !/^-?\d+,0,402,874$/.test(r)) folders.push([n, v]);
+    }
   }
   const c = state && state.controller, dock = c && dockOf(c);
-  const parts = ["front " + (atHome() ? "home" : "app")];
-  for (const [n, v] of folders) parts.push(n + " " + attempt("folder rect", () => rect(v), "?"));
+  const parts = ["folder open " + folderOpen()];
+  for (const [n, v] of folders) {
+    parts.push(n + " " + attempt("folder rect", () => rect(v), "?") + " " + attempt("layer", () => layerInfo(v), "?"));
+    let p = v.superview();
+    for (let k = 0; k < 3 && p; k++, p = p.superview()) parts.push("  ^" + String(p.class()) + " " + attempt("layer", () => layerInfo(p), "?"));
+  }
   if (c) parts.push("dock presented " + (can(c, "isFloatingDockPresented") ? !!c.isFloatingDockPresented() : "?") + " offscreen " + get(dock, "dockOffscreenProgress"));
   const now = parts.join(" | ");
   if (now !== lastState) { lastState = now; say(ms(), now); }
