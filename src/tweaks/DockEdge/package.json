@@ -1,54 +1,13 @@
 {
   "id": "com.apext.dockedge",
-  "name": "Dock Edge (experimental)",
-  "version": "0.9.1",
+  "name": "Dock Edge",
+  "version": "1.0",
   "author": "ApexT",
   "section": "Experiments",
-  "description": "Dock on the right/left edge, staged 1 x 4 grid with centered icons, hide glass, trace, and a guard against infinite layout metrics.",
+  "description": "Moves the dock to the right or left edge using SpringBoard's own dockEdge, with an option to hide the dock glass. Switch off to restore.",
   "prefs": [
-    {
-      "key": "edge",
-      "title": "Edge",
-      "kind": "choice",
-      "default": "Right",
-      "options": [
-        "Right",
-        "Left"
-      ]
-    },
-    {
-      "key": "gridStage",
-      "title": "Vertical grid stage",
-      "kind": "choice",
-      "default": "Off",
-      "options": [
-        "Off",
-        "1 config + model",
-        "2 + setIconsNeedLayout",
-        "3 + layoutIconsNow"
-      ]
-    },
-    {
-      "key": "hideGlass",
-      "title": "Hide dock glass",
-      "kind": "switch",
-      "default": false
-    },
-    {
-      "key": "guard",
-      "title": "Guard against infinite layout metrics",
-      "kind": "switch",
-      "default": true
-    },
-    {
-      "key": "trace",
-      "title": "Trace dock layout (read-only)",
-      "kind": "switch",
-      "default": false
-    },
-    {
-      "kind": "note",
-      "title": "Raise the stage one step at a time. If SpringBoard resprings, the last DockEdge STEP line in the log is the step that crashed. Switch the tweak off to restore."
-    }
+    { "key": "edge", "title": "Edge", "kind": "choice", "default": "Right", "options": ["Right", "Left"] },
+    { "key": "hideGlass", "title": "Hide dock glass", "kind": "switch", "default": false },
+    { "kind": "note", "title": "The icons keep SpringBoard's horizontal dock grid. Switch the tweak off, or respring, to put the dock back at the bottom." }
   ]
 }
