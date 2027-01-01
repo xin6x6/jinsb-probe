@@ -1,13 +1,29 @@
 {
   "id": "com.apext.vpndisplay",
   "name": "VPN Display",
-  "version": "0.1",
+  "version": "0.2",
   "author": "ApexT",
   "section": "Status Bar",
   "description": "While a VPN is on, its name shows in small letters under the time on the left of the status bar. For iOS 27.",
   "prefs": [
-    { "key": "vpnName", "title": "Show the VPN name under the time", "kind": "switch", "default": true },
-    { "key": "vpnSize", "title": "Text size (pt)", "kind": "slider", "min": 7, "max": 14, "step": 1, "default": 9 },
-    { "kind": "note", "title": "If the name cannot be read yet, the label says VPN." }
+    {
+      "key": "vpnName",
+      "title": "Show the VPN name under the time",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "vpnSize",
+      "title": "Text size (pt)",
+      "kind": "slider",
+      "min": 7,
+      "max": 14,
+      "step": 1,
+      "default": 9
+    },
+    {
+      "kind": "note",
+      "title": "If the name cannot be read yet, the label says VPN."
+    }
   ]
 }

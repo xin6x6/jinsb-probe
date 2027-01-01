@@ -7,7 +7,7 @@ const say = (...a) => log("VPNDisplay:", ...a);
 const tryDo = (what, fn, d) => { try { return fn(); } catch (e) { say(what, "failed:", String(e)); return d; } };
 const responds = (o, s) => { try { return !!o && !!o.respondsToSelector_(s); } catch (_) { return false; } };
 const TAG = 26083201;
-let on = true, probed = false, nameWay = null;
+let on = true, probed = false, nameWay = null, lastTry = 0, lastName = null;
 
 function showName() { const v = pref("vpnName"); return v === null || v === undefined ? true : !!v; }
 function fontSize() { const v = Number(pref("vpnSize")); return isFinite(v) && v >= 7 && v <= 14 ? v : 9; }
@@ -18,37 +18,55 @@ function nameOf(o) {
   for (const s of ["localizedName", "name", "displayName", "serviceName"]) if (responds(o, s)) { const n = tryDo(s, () => o.call(s), null); if (n && String(n).length) return String(n); }
   return null;
 }
-// Candidates, each a function that returns a name or null. The first that answers is kept.
+// 0.1 log: every NetworkExtension call that loads configurations takes a block, and a script cannot pass blocks. So the name
+// is read from what is already in memory or on disk without a callback:
+//  1. NEConfigurationManager -copyCurrentIndexWithConfigurationIDsExpunged: (the configuration index, read synchronously),
+//  2. the Control Center VPN module, which keeps the configuration it shows,
+//  3. NEVPNConnection +createConnectionForEnabledEnterpriseConfiguration (the enabled configuration's connection).
+// Each is logged once, taken apart, so the next version can go straight to the one that holds the name.
+const logged = {};
+function dump(tag, o, max) {
+  if (logged[tag] || !o) return; logged[tag] = true;
+  say(tag, String(o.class()), String(o.description()).replace(/\s+/g, " ").slice(0, max || 600));
+  tryDo(tag + " ivars", () => { for (const l of String(o._ivarDescription()).split("\n").slice(1, 25)) say(tag, "  " + l.trim().slice(0, 170)); });
+}
+function findName(o, depth) {            // a "name" in a dictionary or array, a few levels down
+  if (!o || depth > 4) return null;
+  if (responds(o, "objectForKey:") && responds(o, "allKeys")) {
+    for (const k of ["Name", "name", "LocalizedName", "DisplayName"]) { const v = o.objectForKey_(k); if (v && responds(v, "length") && v.length()) return String(v); }
+    for (const k of o.allKeys()) { const n = findName(o.objectForKey_(k), depth + 1); if (n) return n; }
+  } else if (responds(o, "count") && responds(o, "objectAtIndex:")) {
+    for (let i = 0; i < Math.min(Number(o.count()), 20); i++) { const n = findName(o.objectAtIndex_(i), depth + 1); if (n) return n; }
+  }
+  return null;
+}
 const WAYS = [
-  ["NEConfigurationManager current", () => {
+  ["configuration index", () => {
     const M = cls("NEConfigurationManager"); if (!M) return null; const m = M.sharedManager();
-    for (const s of ["currentConfiguration", "activeConfiguration"]) if (responds(m, s)) { const n = nameOf(m.call(s)); if (n) return n; }
-    const list = responds(m, "configurations") ? m.configurations() : null;
-    if (list) for (const c of (list.allValues ? list.allValues() : list)) { const vpn = responds(c, "VPN") ? c.VPN() : null; if (vpn && responds(vpn, "isEnabled") && vpn.isEnabled()) { const n = nameOf(c); if (n) return n; } }
+    if (!responds(m, "copyCurrentIndexWithConfigurationIDsExpunged:")) return null;
+    const idx = m.copyCurrentIndexWithConfigurationIDsExpunged_(null); dump("index", idx, 900);
+    return findName(idx, 0);
+  }],
+  ["Control Center VPN module", () => {
+    for (const n of ["VPNModule", "CCUIVPNModule", "VPNModuleViewController", "CCUIVPNModuleViewController", "VPNControlCenterModule"]) {
+      const c = cls(n); if (!c) continue; say("module class", n, "present");
+      const inst = views(n)[0]; if (inst) { dump("module " + n, inst); const nm = nameOf(inst); if (nm) return nm; }
+      tryDo("map " + n, () => { if (logged["map " + n]) return; logged["map " + n] = true; for (const l of String(c._shortMethodDescription()).split("\n").map(x => x.trim()).filter(x => /name|config|title|vpn/i.test(x)).slice(0, 20)) say("map", n, l.slice(0, 170)); });
+    }
     return null;
   }],
-  ["VPNConnectionStore", () => {
-    const S = cls("VPNConnectionStore"); if (!S) return null; const s = S.sharedInstance();
-    for (const k of ["currentConnection", "activeConnection"]) if (responds(s, k)) { const n = nameOf(s.call(k)); if (n) return n; }
-    return null;
-  }],
-  ["SBTelephonyManager vpn", () => {
-    const T = cls("SBTelephonyManager"); if (!T) return null; const t = T.sharedTelephonyManager();
-    for (const k of ["vpnConnectionName", "currentVPNName"]) if (responds(t, k)) { const n = t.call(k); if (n) return String(n); }
-    return null;
+  ["enabled connection", () => {
+    const C = cls("NEVPNConnection"); if (!C || !responds(C, "createConnectionForEnabledEnterpriseConfiguration")) return null;
+    const c = C.createConnectionForEnabledEnterpriseConfiguration(); dump("connection", c);
+    return nameOf(c);
   }],
 ];
-function probe() {
-  if (probed) return; probed = true;
-  for (const n of ["NEConfigurationManager", "NEVPNManager", "VPNConnectionStore", "VPNConfiguration", "SBVPNStatusManager", "STVPNStatusDomain", "NEVPNConnection"]) {
-    const c = cls(n); say("class", n, c ? "present" : "missing");
-    if (c) tryDo("map " + n, () => { for (const l of String(c._shortMethodDescription()).split("\n").map(x => x.trim()).filter(x => /name|current|active|shared|configuration|connection|status/i.test(x)).slice(0, 25)) say("map", n, l.slice(0, 170)); });
-  }
-}
 function vpnName() {
-  if (nameWay) { const n = tryDo(nameWay[0], nameWay[1], null); if (n) return n; }
-  for (const w of WAYS) { const n = tryDo(w[0], w[1], null); if (n) { if (nameWay !== w) say("name from", w[0] + ":", n); nameWay = w; return n; } }
-  return null;
+  if (lastName && Date.now() - lastTry < 30000) return lastName;
+  if (nameWay) { lastTry = Date.now(); const n = tryDo(nameWay[0], nameWay[1], null); if (n) { lastName = n; return n; } }
+  if (Date.now() - lastTry < 30000) return null; lastTry = Date.now();
+  for (const w of WAYS) { const n = tryDo(w[0], w[1], null); if (n) { if (nameWay !== w) say("name from", w[0] + ":", n); nameWay = w; lastName = n; return n; } }
+  say("no name found yet"); return null;
 }
 function vpnOn(bar) {
   const data = tryDo("data", () => (responds(bar, "currentData") ? bar.currentData() : null) || (responds(bar, "currentAggregatedData") ? bar.currentAggregatedData() : null), null);
@@ -99,6 +117,6 @@ function refresh() {
 }
 onSwitch(s => { on = s; refresh(); });
 onPrefs(refresh);
-after(1, () => { tryDo("probe", probe); refresh(); });
+after(1, refresh);
 every(2, refresh);
 say("started");
