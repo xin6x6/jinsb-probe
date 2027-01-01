@@ -324,6 +324,25 @@ function findInit() {
   });
   return initSel;
 }
+// The element's "identifier" is not a string: it is an object that answers elementIdentifier (and clientIdentifier), seen in the
+// 0.4 log. Made here from whichever identification class this iOS has.
+const IDS = ["SAElementIdentification", "SBSAElementIdentification", "SAUIElementIdentification", "SBSystemApertureElementIdentification", "SAElementIdentity"];
+const ID_INITS = ["initWithClientIdentifier:elementIdentifier:", "initWithElementIdentifier:clientIdentifier:"];
+let idMaker = undefined;
+function identity(id) {
+  if (idMaker === undefined) {
+    idMaker = null;
+    for (const n of IDS) { const c = cls(n); if (!c) continue;
+      for (const s of ID_INITS) if (c.instancesRespondToSelector_(s)) { idMaker = { n, s }; break; }
+      if (idMaker) break;
+      tryDo("id map", () => { for (const l of String(c._shortMethodDescription()).split("\n").map(x => x.trim()).filter(x => /^[-+@]/.test(x)).slice(0, 30)) say("id class", n, l.slice(0, 180)); });
+    }
+    say("identity:", idMaker ? idMaker.n + " " + idMaker.s : "no class among " + IDS.join(" "));
+  }
+  if (!idMaker) return null;
+  const o = cls(idMaker.n).alloc();
+  return idMaker.s === ID_INITS[0] ? o.call(idMaker.s, "com.apext.betterisland", id) : o.call(idMaker.s, id, "com.apext.betterisland");
+}
 function controller() {
   let o = cls("UIApplication").sharedApplication();
   for (const s of ["windowSceneManager", "embeddedDisplayWindowScene", "systemApertureController"]) { if (!responds(o, s)) { say("no", s); return null; } o = o.call(s); }
@@ -357,7 +376,7 @@ function show(n) {
   const el = sel === "initWithClientIdentifier:elementIdentifier:contentProvider:" ? E.call(sel, "com.apext.betterisland", id, cp)
            : sel === "initWithIdentifier:clientIdentifier:contentProvider:" ? E.call(sel, id, "com.apext.betterisland", cp)
            : sel === "initWithContentProvider:elementIdentifier:" ? E.call(sel, cp, id)
-           : sel === "initWithContentProvider:" ? E.call(sel, cp) : E.call(sel, id, cp);
+           : sel === "initWithContentProvider:" ? E.call(sel, cp) : (() => { const ident = identity(id); if (!ident) return null; return E.call(sel, ident, cp); })();
   if (!el) { say("element init returned nil"); return; }
   if (responds(el, "setPreferredLayoutMode:")) el.setPreferredLayoutMode_(2);
   const token = ctl.registerElement_(el);
@@ -399,7 +418,7 @@ function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify
 apply();
 onPrefs(apply);
 onSwitch(s => { running = s; apply(); });
-say("notifications part started 0.4");
+say("notifications part started 0.4.1");
 
 })();
 onPrefs(() => { for (const f of BDI_PREFS) try { f(); } catch (e) { log("BDI: settings failed:", String(e)); } });
