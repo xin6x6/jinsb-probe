@@ -1,0 +1,25 @@
+{
+ "id": "com.apext.dockedge",
+ "name": "Dock Edge (experimental)",
+ "version": "0.1",
+ "author": "ApexT",
+ "description": "Tries to put the dock on the right or left edge via SpringBoard's own dockEdge. Switch off to restore.",
+ "section": "Experiments",
+ "prefs": [
+  {
+   "key": "edge",
+   "title": "Edge",
+   "kind": "choice",
+   "default": "Right",
+   "options": [
+    "Right",
+    "Left"
+   ]
+  },
+  {
+   "kind": "note",
+   "title": "Experimental: the portrait layout may look wrong. Switch the tweak off to restore, or respring."
+  }
+ ],
+ "script": "// dockEdge is a UIRectEdge: 2 = left, 4 = bottom, 8 = right.\nfunction safe(label, fn) {\n  try { return fn(); } catch (e) { log(\"DockEdge\", label, \"ERROR\", String(e)); return null; }\n}\n\nlet orig = null;\nfunction readOrig() {\n  if (orig !== null) return;\n  const r = views(\"SBRootFolderView\")[0];\n  if (!r) return;\n  safe(\"read\", () => { orig = Number(r.dockEdge()); log(\"DockEdge original edge =\", orig); });\n}\n\nfunction want(on) {\n  if (!on) return orig === null ? 4 : orig;\n  return String(pref(\"edge\")) === \"Left\" ? 2 : 8;\n}\n\nfunction apply(on) {\n  readOrig();\n  const w = want(on);\n  for (const root of views(\"SBRootFolderView\")) {\n    safe(\"root\", () => {\n      if (Number(root.dockEdge()) !== w) {\n        root.setDockEdge_(w);\n        root.updateDockViewOrientation();\n        root.setNeedsLayout();\n        root.layoutIfNeeded();\n        log(\"DockEdge root ->\", w, \"now\", Number(root.dockEdge()));\n      }\n    });\n  }\n  for (const dock of views(\"SBDockView\")) {\n    safe(\"dock\", () => {\n      if (Number(dock.dockEdge()) !== w) {\n        dock.setDockEdge_(w);\n        dock.setNeedsLayout();\n        log(\"DockEdge dock ->\", w, \"now\", Number(dock.dockEdge()));\n      }\n    });\n    safe(\"frame\", () => log(\"DockEdge dock frame\", JSON.stringify(dock.frame())));\n  }\n}\n\nlet on = true;\napply(on);\nonPrefs(() => apply(on));\nonSwitch(state => { on = state; apply(on); });\nevery(3, () => apply(on));\nlog(\"DockEdge started\");\n"
+}

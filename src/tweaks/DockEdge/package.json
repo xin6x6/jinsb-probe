@@ -1,0 +1,12 @@
+{
+  "id": "com.apext.dockedge",
+  "name": "Dock Edge (experimental)",
+  "version": "0.1",
+  "author": "ApexT",
+  "section": "Experiments",
+  "description": "Tries to put the dock on the right or left edge via SpringBoard's own dockEdge. Switch off to restore.",
+  "prefs": [
+    { "key": "edge", "title": "Edge", "kind": "choice", "default": "Right", "options": ["Right", "Left"] },
+    { "kind": "note", "title": "Experimental: the portrait layout may look wrong. Switch the tweak off to restore, or respring." }
+  ]
+}

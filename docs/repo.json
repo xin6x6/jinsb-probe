@@ -3,6 +3,16 @@
  "description": "Read-only probes for SpringBoard experiments.",
  "packages": [
   {
+   "id": "com.apext.dockedge",
+   "name": "Dock Edge (experimental)",
+   "version": "0.1",
+   "author": "ApexT",
+   "description": "Tries to put the dock on the right or left edge via SpringBoard's own dockEdge. Switch off to restore.",
+   "section": "Experiments",
+   "file": "packages/com.apext.dockedge-0.1.json",
+   "sha256": "aeeff87e12ebebaa4a420bc4e490f6e721b442ebab965070e653d19cf8741273"
+  },
+  {
    "id": "com.apext.dockprobe",
    "name": "Dock Probe",
    "version": "1.0",
