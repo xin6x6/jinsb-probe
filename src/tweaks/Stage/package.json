@@ -1,10 +1,10 @@
 {
   "id": "com.apext.stage",
   "name": "Stage",
-  "version": "0.4",
+  "version": "0.5",
   "author": "ApexT",
   "section": "SpringBoard",
-  "description": "Stage Manager look for app windows: no title bar, traffic lights, large continuous corners, a corner resize arc, and a Dock of app icons you can drag to any edge; tap an icon to bring its window to the front. Uses jinsb's built-in MilkyWay only to host the windows: none of its own interface shows. For iOS 27.",
+  "description": "Stage Manager look for app windows: iPadOS 26 window controls (small lights that grow into a glass card when tapped), large continuous corners with a shadow, Apple's resize grabber outside the corner, green opens the app full screen, and a Dock of app icons you can drag to any edge. Uses jinsb's built-in MilkyWay only to host the windows. For iOS 27.",
   "prefs": [
     {
       "key": "radius",
@@ -14,6 +14,12 @@
       "max": 40,
       "step": 1,
       "default": 26
+    },
+    {
+      "key": "greenFull",
+      "title": "Green opens the app full screen (off: fills the screen as a window)",
+      "kind": "switch",
+      "default": true
     },
     {
       "key": "dock",
@@ -32,13 +38,13 @@
     },
     {
       "key": "probe",
-      "title": "Look for iOS's own Stage Manager (writes a list to the log, changes nothing)",
+      "title": "Look for iOS's own window controls and Stage Manager (writes a list to the log, changes nothing)",
       "kind": "switch",
       "default": true
     },
     {
       "kind": "note",
-      "title": "Switch on MilkyWay in jinsb's Tweaks, then open an app in a window (long press in the app switcher). Yellow hides a window into the Dock, green fills the screen, red closes it."
+      "title": "Switch on MilkyWay in jinsb's Tweaks, then open an app in a window (long press in the app switcher). Drag a window by its top bar. Tap the small lights to open them, then pick one."
     }
   ]
 }
