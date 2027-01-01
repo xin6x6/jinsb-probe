@@ -3,6 +3,16 @@
  "description": "Probes and experimental tweaks for SpringBoard experiments.",
  "packages": [
   {
+   "id": "com.apext.betterisland",
+   "name": "Better Dynamic Island",
+   "version": "0.1",
+   "author": "ApexT",
+   "description": "Liquid Glass Dynamic Island and notifications in the island, written from scratch. 0.1: glass background, darkening, and a probe for the notification and sound-bar parts. For iOS 27.",
+   "section": "SpringBoard",
+   "file": "packages/com.apext.betterisland-0.1.json",
+   "sha256": "5896e6fd5578b3d4ac9dab550d43521d7f4f5c6efc598d7ce5cb875600d25a2e"
+  },
+  {
    "id": "com.apext.dockedge",
    "name": "Dock Edge",
    "version": "1.0",
