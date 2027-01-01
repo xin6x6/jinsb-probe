@@ -1,0 +1,11 @@
+{
+  "id": "com.apext.dockprobe",
+  "name": "Dock Probe",
+  "version": "1.0",
+  "author": "ApexT",
+  "section": "Probes",
+  "description": "Read-only: logs dock-related classes, frames and methods. Changes nothing.",
+  "prefs": [
+    { "kind": "note", "title": "Switch on, then open the Log tab. Nothing is modified." }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+ "id": "com.apext.dockprobe",
+ "name": "Dock Probe",
+ "version": "1.0",
+ "author": "ApexT",
+ "description": "Read-only: logs dock-related classes, frames and methods. Changes nothing.",
+ "section": "Probes",
+ "prefs": [
+  {
+   "kind": "note",
+   "title": "Switch on, then open the Log tab. Nothing is modified."
+  }
+ ],
+ "script": "// Read-only probe: logs what exists on this device. Modifies nothing.\nfunction safe(label, fn) {\n  try { return fn(); } catch (e) { log(label, \"ERROR\", String(e)); return null; }\n}\n\nlog(\"device\", JSON.stringify(device));\n\nconst classes = [\n  \"SBDockView\", \"SBDockIconListView\", \"SBFloatingDockController\", \"SBFloatingDockView\",\n  \"SBFloatingDockPlatterView\", \"SBRootFolderView\", \"SBRootFolderController\",\n  \"SBHIconManager\", \"SBIconListView\", \"SBHomeScreenMaterialView\"\n];\nfor (const n of classes) {\n  safe(n, () => {\n    const c = cls(n);\n    const vs = c ? views(n) : [];\n    log(\"class\", n, c ? \"EXISTS\" : \"missing\", \"views:\", vs.length);\n    for (const v of vs.slice(0, 3)) {\n      safe(n + \".frame\", () => log(\"  frame\", n, JSON.stringify(v.frame())));\n    }\n  });\n}\n\nfor (const n of [\"SBDockView\", \"SBFloatingDockView\"]) {\n  safe(n + \".subviews\", () => {\n    for (const v of views(n).slice(0, 1)) {\n      for (const s of v.subviews()) {\n        log(\"  subview of\", n, String(s.class()), JSON.stringify(s.frame()));\n      }\n    }\n  });\n}\n\nconst re = /dock|edge|vertical|side|axis|orientation|gridsize|columns|rows/i;\nfor (const n of [\"SBFloatingDockController\", \"SBRootFolderView\", \"SBDockView\", \"SBFloatingDockView\"]) {\n  safe(n + \".methods\", () => {\n    const c = cls(n);\n    if (!c) return;\n    const lines = String(c._shortMethodDescription()).split(\"\\n\").filter(l => re.test(l));\n    log(\"methods\", n, \"(\" + lines.length + \" match)\");\n    for (const l of lines.slice(0, 40)) log(\"  \", l.trim());\n  });\n}\nlog(\"probe done\");\n"
+}

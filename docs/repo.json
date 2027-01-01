@@ -1,0 +1,16 @@
+{
+ "name": "ApexT Probes",
+ "description": "Read-only probes for SpringBoard experiments.",
+ "packages": [
+  {
+   "id": "com.apext.dockprobe",
+   "name": "Dock Probe",
+   "version": "1.0",
+   "author": "ApexT",
+   "description": "Read-only: logs dock-related classes, frames and methods. Changes nothing.",
+   "section": "Probes",
+   "file": "packages/com.apext.dockprobe-1.0.json",
+   "sha256": "ea17ba275e6643580b2d5cedaa5fd19472750528eb4cfd329ec438fed79bd1b3"
+  }
+ ]
+}
