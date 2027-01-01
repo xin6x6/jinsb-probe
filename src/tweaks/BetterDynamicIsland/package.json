@@ -1,10 +1,10 @@
 {
   "id": "com.apext.betterisland",
   "name": "Better Dynamic Island",
-  "version": "0.3",
+  "version": "0.4",
   "author": "ApexT; glass part by Lumid (Glass Island)",
   "section": "SpringBoard",
-  "description": "Lumid's Glass Island (credited, 'only the two holes' and the camera test removed) plus notifications in the Dynamic Island written from scratch. 0.3: glass done; the notification part maps how SpringBoard builds its own island alerts (shown from 0.4). For iOS 27.",
+  "description": "Lumid's Glass Island (credited, 'only the two holes' and the camera test removed) plus notifications on the Dynamic Island written from scratch. 0.4: first notifications on the island (the banner still shows too). For iOS 27.",
   "prefs": [
     {
       "key": "enabled",
@@ -44,6 +44,21 @@
       "title": "Notifications on island",
       "kind": "switch",
       "default": true
+    },
+    {
+      "key": "hold",
+      "title": "Show for (seconds)",
+      "kind": "slider",
+      "min": 2,
+      "max": 10,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "key": "test",
+      "title": "Test: show a sample on the island (switch on)",
+      "kind": "switch",
+      "default": false
     },
     {
       "kind": "note",

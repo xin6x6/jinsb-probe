@@ -303,20 +303,74 @@ function probe() {
                    "SBUISystemApertureTextContentProvider", "SBUISystemApertureImageContentProvider", "SBUISystemApertureCAPackageContentProvider",
                    "SBUISystemApertureViewContentProvider", "SBUISystemApertureContentViewProvider"]) methods(n);
 }
-// A live alert element, taken apart once: its content provider and every view provider in it, with their ivars.
-let mapped = 0;
-function ivars(tag, o, max) {
-  if (!o) { say(tag, "nil"); return; }
-  say(tag, String(o.class()));
-  tryDo(tag, () => { for (const l of String(o._ivarDescription()).split("\n").slice(1, max || 30)) say(tag, "  " + l.trim().slice(0, 170)); });
+// ---- showing one on the island ----
+// Built like SpringBoard's own ringer alert (seen 2027-01-01): an SBAlertProvidedContentElement with an
+// SBUISystemApertureContentProvider; an image provider on the leading side and in the minimal view, a text provider trailing.
+const ELEMENT = "SBAlertProvidedContentElement";
+const INITS = ["initWithIdentifier:contentProvider:", "initWithElementIdentifier:contentProvider:", "initWithClientIdentifier:elementIdentifier:contentProvider:",
+               "initWithIdentifier:clientIdentifier:contentProvider:", "initWithContentProvider:elementIdentifier:", "initWithContentProvider:"];
+let initSel = undefined, shown = null, serial = 0;
+function findInit() {
+  if (initSel !== undefined) return initSel;
+  const E = cls(ELEMENT); initSel = null;
+  if (!E) { say("no", ELEMENT); return null; }
+  for (const s of INITS) if (E.instancesRespondToSelector_(s)) { initSel = s; break; }
+  say("element init:", initSel || "none of " + INITS.join(" "));
+  if (!initSel) tryDo("inits", () => {
+    for (const n of [ELEMENT, "SBSystemApertureProvidedContentElement"]) {
+      const lines = String(cls(n)._shortMethodDescription()).split("\n").map(x => x.trim()).filter(x => /init|\+ \(id\)/.test(x));
+      for (const l of lines) say("init of", n, l.slice(0, 200));
+    }
+  });
+  return initSel;
 }
-function mapElement(e) {
-  if (mapped++ >= 2) return;
-  const cp = responds(e, "contentProvider") ? e.contentProvider() : null;
-  ivars("cp", cp, 40);
-  if (!cp) return;
-  for (const s of ["leadingContentViewProvider", "trailingContentViewProvider", "primaryContentViewProvider", "secondaryContentViewProvider", "minimalContentViewProvider", "actionContentViewProvider"])
-    if (responds(cp, s)) tryDo(s, () => ivars("vp " + s, cp.call(s), 25));
+function controller() {
+  let o = cls("UIApplication").sharedApplication();
+  for (const s of ["windowSceneManager", "embeddedDisplayWindowScene", "systemApertureController"]) { if (!responds(o, s)) { say("no", s); return null; } o = o.call(s); }
+  return responds(o, "registerElement:") ? o : null;
+}
+function appIcon(bundle) {
+  const I = cls("UIImage");
+  if (bundle && responds(I, "_applicationIconImageForBundleIdentifier:format:scale:")) { const im = I._applicationIconImageForBundleIdentifier_format_scale_(bundle, 2, 3); if (im) return im; }
+  return I.systemImageNamed_("bell.fill");
+}
+function hide() {
+  const h = shown; shown = null; if (!h) return;
+  tryDo("hide", () => {
+    if (h.token && responds(h.token, "invalidateWithReason:")) h.token.invalidateWithReason_("BDI");
+    else if (h.token && responds(h.token, "invalidate")) h.token.invalidate();
+    else if (responds(h.ctl, "relinquishElement:forReason:")) h.ctl.relinquishElement_forReason_(h.el, "BDI");
+    say("hidden");
+  });
+}
+function show(n) {
+  const sel = findInit(), ctl = controller(); if (!sel || !ctl) { say("cannot show: init", sel, "controller", !!ctl); return; }
+  hide();
+  const T = cls("SBUISystemApertureTextContentProvider"), IP = cls("SBUISystemApertureImageContentProvider");
+  const cp = cls("SBUISystemApertureContentProvider").alloc().init();
+  const icon = appIcon(n.app);
+  cp.setLeadingContentViewProvider_(IP.alloc().initWithImage_(icon));
+  cp.setMinimalContentViewProvider_(IP.alloc().initWithImage_(icon));
+  const text = n.title || n.message || n.app;
+  cp.setTrailingContentViewProvider_(T.alloc().initWithText_style_(String(text).slice(0, 40), 0));
+  const id = "com.apext.betterisland." + (++serial), E = cls(ELEMENT).alloc();
+  const el = sel === "initWithClientIdentifier:elementIdentifier:contentProvider:" ? E.call(sel, "com.apext.betterisland", id, cp)
+           : sel === "initWithIdentifier:clientIdentifier:contentProvider:" ? E.call(sel, id, "com.apext.betterisland", cp)
+           : sel === "initWithContentProvider:elementIdentifier:" ? E.call(sel, cp, id)
+           : sel === "initWithContentProvider:" ? E.call(sel, cp) : E.call(sel, id, cp);
+  if (!el) { say("element init returned nil"); return; }
+  if (responds(el, "setPreferredLayoutMode:")) el.setPreferredLayoutMode_(2);
+  const token = ctl.registerElement_(el);
+  shown = { el, ctl, token }; const me = shown;
+  say("shown:", text, "token", token ? String(token.class()) : "nil");
+  after(number("hold", 2, 10, 4), () => { if (shown === me) hide(); });
+}
+const number = (k, lo, hi, d) => { const v = Number(pref(k)); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+let testWas = false;
+function testCheck() {
+  const t = notifyOn && onOff("test", false);
+  if (t && !testWas) tryDo("test", () => show({ app: "com.apple.mobilephone", title: "Better Dynamic Island", message: "test" }));
+  testWas = t;
 }
 function describeElement(e) {
   const out = [String(e.class())];
@@ -329,23 +383,23 @@ function hooks() {
   if (hooked) return; hooked = true;
   const D = "SBNotificationBannerDestination", S = "presentableWillAppearAsBanner:";
   if (cls(D) && cls(D).instancesRespondToSelector_(S)) hook(D, S, (self, orig, p) => {
-    if (notifyOn) tryDo("banner", () => { const b = readBanner(self, p); say("banner", b ? JSON.stringify(b) : "no request for " + String(p.class())); });
+    if (notifyOn) tryDo("banner", () => { const b = readBanner(self, p); say("banner", b ? JSON.stringify(b) : "no request for " + String(p.class())); if (b) after(0, () => tryDo("show", () => show(b))); });
     return orig();
   }); else say("no", D, S);
   const C = "SBSystemApertureController", R = "registerElement:";
   if (cls(C) && cls(C).instancesRespondToSelector_(R)) hook(C, R, (self, orig, e) => {
-    if (notifyOn && elementsSeen++ < 15) tryDo("element", () => {
-      say("element registered:", describeElement(e)); mapElement(e);
+    if (notifyOn && elementsSeen++ < 4) tryDo("element", () => {
+      say("element registered:", describeElement(e));
       if (elementsSeen <= 3) tryDo("ivars", () => { for (const l of String(e._ivarDescription()).split("\n").slice(0, 25)) say("  ivar", l.trim().slice(0, 160)); });
     });
     return orig();
   }); else say("no", C, R);
 }
-function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify", true); tryDo("hooks", hooks); if (notifyOn) after(1, () => tryDo("probe", probe)); }
+function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify", true); tryDo("hooks", hooks); if (!notifyOn) hide(); testCheck(); }
 apply();
 onPrefs(apply);
 onSwitch(s => { running = s; apply(); });
-say("notifications part started 0.3");
+say("notifications part started 0.4");
 
 })();
 onPrefs(() => { for (const f of BDI_PREFS) try { f(); } catch (e) { log("BDI: settings failed:", String(e)); } });
