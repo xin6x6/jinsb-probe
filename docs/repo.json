@@ -5,12 +5,12 @@
   {
    "id": "com.apext.dockedge",
    "name": "Dock Edge (experimental)",
-   "version": "0.2",
+   "version": "0.3",
    "author": "ApexT",
    "description": "Puts the dock on the right/left via dockEdge, logs layout info, and can try a landscape icon-list orientation. Switch off to restore.",
    "section": "Experiments",
-   "file": "packages/com.apext.dockedge-0.2.json",
-   "sha256": "7ca1f05370b3870c83633719e7fe0014297d84065332525c1d8c3e6534fb73a2"
+   "file": "packages/com.apext.dockedge-0.3.json",
+   "sha256": "e8896e45fe68ad766ca0ce99fbd282f78592ae600e88c9815dbdf8b11720efe8"
   },
   {
    "id": "com.apext.dockprobe",
