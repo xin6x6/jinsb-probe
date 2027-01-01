@@ -1,10 +1,10 @@
 {
   "id": "com.apext.ipaddock",
   "name": "iPad Dock (0.3.1 fix)",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "author": "Lumid, modified by ApexT",
   "section": "SpringBoard",
-  "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library. AGPL-3.0, after Larp's iPad Dock. Adds experimental switches for the folder/status bar shift. For iOS 27.",
+  "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library. AGPL-3.0, after Larp's iPad Dock. Adds a state trace and one experimental switch for the folder / status bar shift. For iOS 27.",
   "prefs": [
     {
       "key": "enabled",
@@ -26,19 +26,13 @@
     },
     {
       "key": "pause",
-      "title": "Gates off while an app is open (experimental)",
-      "kind": "switch",
-      "default": false
-    },
-    {
-      "key": "skipFolder",
-      "title": "Skip open-folder Dock assertion (experimental)",
+      "title": "Gates off while an app is open (experimental, front-app detection may not work)",
       "kind": "switch",
       "default": false
     },
     {
       "key": "trace",
-      "title": "Log a layout trace after leaving home",
+      "title": "Log a state trace (turn on, reproduce, export the log)",
       "kind": "switch",
       "default": false
     },

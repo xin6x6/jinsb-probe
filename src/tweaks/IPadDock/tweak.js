@@ -2,7 +2,7 @@
 // Derived from iPad Dock of Larp (AGPL-3.0; Cyanide by kolbicz, floating dock by Banana), so this file is AGPL-3.0 as well:
 // see LICENSE in this tweak's folder and https://github.com/xin6x6/jinsb-probe. It is published here as plain source.
 // Changes in 0.3.1 (ApexT): optional pause of the gates while an app is in front, optional skip of the open-folder Dock
-// assertion, and an optional state trace, all off by default, to track down the shifted folder / jumping status bar after an
+// assertion (dropped again in 0.3.3: it closes the open folder), and an optional state trace, all off by default, to track down the shifted folder / jumping status bar after an
 // app is opened from a folder. The rest is unchanged.
 // iPad Dock for jinsb (iOS 27), after iPad Dock of Larp (AGPL-3.0; Cyanide by kolbicz, floating dock by Banana): SpringBoard's own
 // floating Dock of the iPad with recent apps and the App Library, on an iPhone. The steps are Larp's, in Larp's order.
@@ -13,8 +13,8 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
-let watcher = null, paused = false, folderGate = null, lastHome = true, burstUntil = 0, warned = false;
-function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), pause: flag("pause", false), skipFolder: flag("skipFolder", false), trace: flag("trace", false) }; }
+let watcher = null, paused = false, lastHome = true, lastLine = "", lines = 0, probed = false, warned = false;
+function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), pause: flag("pause", false), trace: flag("trace", false) }; }
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
   if (!gates) { if (!on) return; const c = cls(CTL); gates = ["isFloatingDockSupported", "isFloatingDockUtilitiesSupported"].filter(s => can(c, s)).map(s => always("+" + CTL, s, 1)).filter(Boolean); if (!gates.length) throw new Error("no gate"); }
@@ -54,7 +54,7 @@ function options() {
   if (can(dock, "_resizeDockForChangedNumberOfIconsAnimated:")) dock.call("_resizeDockForChangedNumberOfIconsAnimated:", false); if (can(dock, "layoutUserControlledIconListsWithAnimationType:forceRelayout:")) dock.call("layoutUserControlledIconListsWithAnimationType:forceRelayout:", 0, true);
 }
 function apply() {
-  if (state) { options(); folderAssertion(set.skipFolder); return true; } const s = scene(), ctx = context(s), old = attempt("stock dock", stock, null);
+  if (state) { options(); return true; } const s = scene(), ctx = context(s), old = attempt("stock dock", stock, null);
   if (!s || !ctx || !old) { const now = "scene " + !!s + ", context " + !!ctx + ", stock Dock " + !!old; if (now !== missing) { missing = now; say("not yet:", now); } return false; }
   if (++tries > 3) { say("gave up"); return true; } gate(true); const d = defaults(), had = !!d.call("boolForKey:", KEY), before = get(ctx, "floatingDockController"), home = s.homeScreenController();
   if (set.library && !had) d.call("setBool:forKey:", true, KEY);
@@ -87,29 +87,36 @@ function begin() { if (!tryBoot()) { say("waiting for the home screen"); const s
 const again = () => { errors = 0; begin(); };
 begin(); onPrefs(() => attempt("settings", again)); onSwitch(on => { active = on; attempt("switch", again); });
 
-// ---- 0.3.1: bug hunt for "open a folder, open an app: the folder is shifted down and the status bar keeps moving" ----
-function folderAssertion(on) {                       // on = SpringBoard's Dock assertion for an open folder is skipped
-  const sel = "_configureFloatingDockBehaviorAssertionForOpenFolder:atLevel:";
-  if (on && !folderGate) { if (!cls(CTL).instancesRespondToSelector_(sel)) { say("no", sel); return; } folderGate = always(CTL, sel, 0); }
-  if (folderGate) folderGate(on);
-}
-function snapshot(tag) {
-  const c = state.controller, dock = dockOf(c), root = views("SBRootFolderView")[0], row = [tag];
-  attempt("snapshot", () => {
-    row.push("presented", can(c, "isFloatingDockPresented") ? !!c.isFloatingDockPresented() : "?", "dockOffscreen", dock ? get(dock, "dockOffscreenProgress") : "?", "gates", paused ? "off" : "on");
-    if (root) row.push("rootOffscreen", get(root, "currentDockOffscreenFraction"), "edge", get(root, "dockEdge"));
-    for (const n of ["SBFloatyFolderView", "SBFolderView", "_UIStatusBar", "UIStatusBar_Modern"]) { if (!cls(n)) continue; const v = views(n)[0]; if (v) row.push(n, v.frame().map(Math.round).join(",")); }
+// ---- 0.3.3: bug hunt for "open a folder, open an app: the folder is shifted down and the status bar keeps moving" ----
+const grab = (name, fn) => { try { return fn(); } catch (e) { return "?"; } };
+const rect = v => v ? v.frame().map(Math.round).join(",") : "-";
+function probeFront() {                                   // which "front app" selectors exist on this iOS (read only)
+  if (probed) return; probed = true;
+  const app = cls("UIApplication").sharedApplication();
+  for (const sel of ["_accessibilityFrontMostApplication", "frontMostApplication", "_frontMostApplication"]) say("probe UIApplication", sel, can(app, sel));
+  const re = /front ?most|foreground|topapplication|isapplaunched|visible/i;
+  for (const n of ["SBMainWorkspace", "SBWorkspace", "SBApplicationController", "SBSceneManagerCoordinator", "SBUIController", "SBIconController", "SBHomeScreenViewController"]) attempt("probe " + n, () => {
+    const c = cls(n); if (!c) { say("probe", n, "missing"); return; }
+    const lines = String(c._shortMethodDescription()).split("\n").filter(x => re.test(x)).map(x => x.trim().slice(0, 140));
+    say("probe", n, lines.length, "matches"); for (const x of lines.slice(0, 12)) say("  ", x);
   });
-  say(...row);
+}
+function snapshot() {
+  const c = state.controller, dock = dockOf(c), root = views("SBRootFolderView")[0], icons = cls("SBIconController").sharedInstance(), row = [];
+  row.push("presented", grab("p", () => can(c, "isFloatingDockPresented") ? !!c.isFloatingDockPresented() : "?"), "dockOff", grab("d", () => get(dock, "dockOffscreenProgress")),
+    "gates", paused ? "off" : "on", "openFolder", grab("f", () => get(icons, "hasOpenFolder")));
+  if (root) row.push("rootOff", grab("r", () => get(root, "currentDockOffscreenFraction")), "root", grab("rf", () => rect(root)), "rootWin", grab("rw", () => rect(root.window())));
+  for (const n of ["SBFloatyFolderView", "_UIStatusBar", "UIStatusBar_Modern", "SBFloatingDockView"]) { if (!cls(n)) continue; const v = views(n)[0]; if (v) row.push(n, grab(n, () => rect(v))); }
+  grab("wins", () => { const ws = cls("UIApplication").sharedApplication().windows(); let i = 0; for (const w of ws) { if (i++ >= 8) break; row.push("w" + i, String(w.class()).replace(/^SB|Window$/g, ""), rect(w), Math.round(Number(w.windowLevel()))); } });
+  return row.join(" ");
 }
 function follow() {
   if (!state) return;
-  if (!can(cls("UIApplication").sharedApplication(), "_accessibilityFrontMostApplication") && !warned) { warned = true; say("cannot tell if an app is in front; pause has no effect"); }
   const home = atHome();
-  if (home !== lastHome) { lastHome = home; burstUntil = Date.now() + 10000; say(home ? "home screen in front" : "an app is in front"); }
+  if (home !== lastHome) { lastHome = home; say(home ? "home screen in front" : "an app is in front"); }
   if (set.pause && !home && !paused) { gate(false); paused = true; say("gates off while the app is open"); }
   else if (paused && (home || !set.pause)) { gate(true); paused = false; say("gates on again"); }
-  if (set.trace && Date.now() < burstUntil) snapshot(home ? "trace(home)" : "trace(app)");
+  if (set.trace && lines < 150) { const now = snapshot(); if (now !== lastLine) { lastLine = now; lines++; say("trace#" + lines, now); } }
 }
-function startWatch() { if (watcher) return; folderAssertion(set.skipFolder); watcher = every(0.5, () => attempt("watch", follow)); }
-function stopWatch() { if (watcher) { watcher(); watcher = null; } paused = false; folderAssertion(false); }
+function startWatch() { if (watcher) return; attempt("probe", probeFront); watcher = every(0.5, () => attempt("watch", follow)); }
+function stopWatch() { if (watcher) { watcher(); watcher = null; } paused = false; lines = 0; lastLine = ""; }

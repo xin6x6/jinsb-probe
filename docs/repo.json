@@ -35,12 +35,12 @@
   {
    "id": "com.apext.ipaddock",
    "name": "iPad Dock (0.3.1 fix)",
-   "version": "0.3.2",
+   "version": "0.3.3",
    "author": "Lumid, modified by ApexT",
-   "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library. AGPL-3.0, after Larp's iPad Dock. Adds experimental switches for the folder/status bar shift. For iOS 27.",
+   "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library. AGPL-3.0, after Larp's iPad Dock. Adds a state trace and one experimental switch for the folder / status bar shift. For iOS 27.",
    "section": "SpringBoard",
-   "file": "packages/com.apext.ipaddock-0.3.2.json",
-   "sha256": "bf33a9d74b763f287305660fbc0161ffd1f0b4f873d6a1778153b765b8d440d4"
+   "file": "packages/com.apext.ipaddock-0.3.3.json",
+   "sha256": "2669f0788ec0831a30b65ae29dcaca501f7966f659466dfb555f372270bb2808"
   }
  ]
 }
