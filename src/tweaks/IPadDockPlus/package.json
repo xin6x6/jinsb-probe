@@ -1,7 +1,7 @@
 {
   "id": "com.apext.ipaddockplus",
   "name": "iPad Dock Plus",
-  "version": "0.3.1",
+  "version": "0.4",
   "author": "Lumid (after Larp), modified by ApexT",
   "section": "SpringBoard",
   "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library button, plus an experimental fix for the folder that shifts after an app closes, a probe for removing the App Library page, and a trace. AGPL-3.0, after Lumid's iPad Dock 0.3. For iOS 27.",
@@ -31,8 +31,8 @@
       "default": true
     },
     {
-      "key": "keepDown",
-      "title": "Fix: hold the Dock back briefly after an app closes, skip it if the folder comes back (folder shift)",
+      "key": "holdDock",
+      "title": "Fix the folder shift: hold the Dock back while a folder comes back after an app closes",
       "kind": "switch",
       "default": true
     },

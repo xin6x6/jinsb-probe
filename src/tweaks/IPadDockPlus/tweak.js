@@ -13,7 +13,7 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
-function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: flag("keepDown", true), hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, trace: flag("trace", false) }; }   // ApexT: three more
+function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: flag("holdDock", true), hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, trace: flag("trace", false) }; }   // ApexT: three more
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
   if (!gates) { if (!on) return; const c = cls(CTL); gates = ["isFloatingDockSupported", "isFloatingDockUtilitiesSupported"].filter(s => can(c, s)).map(s => always("+" + CTL, s, 1)).filter(Boolean); if (!gates.length) throw new Error("no gate"); }
@@ -110,10 +110,13 @@ function page(hide) {
 // Present / dismiss of the floating Dock, with a timestamp; and, if asked, the Dock coming up without animation.
 let hooksDone = false, bypass = false, held = 0, lastOpen = 0;
 // When a folder was last seen open (checked every 0.2 s while the fix is on).
-let seenOpen = 0;
+// "pending": a folder has been open since the Dock last came up and stayed up. Coming back from an app opened in a folder,
+// SpringBoard presents the Dock and then brings the folder back (seen in the 0.3.1 trace and the 17:23 recording: the folder sits
+// lower while the Dock is up). A present while pending is held back and made only if the folder has not come back by then.
+let seenOpen = 0, pending = false;
 function watchFolder() {
   if (!set.keepDown) return;
-  if (folderOpen() === true) { lastOpen = Date.now(); if (seenOpen++ === 0) say("fix: folder watch works, saw a folder open"); }
+  if (folderOpen() === true) { pending = true; lastOpen = Date.now(); if (seenOpen++ === 0) say("fix: folder watch works, saw a folder open"); }
 }
 every(0.25, () => attempt("folder watch", watchFolder));
 const PRESENT = "presentFloatingDockIfDismissedAnimated:presentationSource:completionHandler:", DISMISS = "dismissFloatingDockIfPresentedAnimated:completionHandler:";
@@ -124,16 +127,20 @@ function hooks() {
     // Seen in the 0.2.1 trace: coming back from an app opened in a folder, SpringBoard briefly reports no open folder, presents the
     // Dock, then brings the folder back and dismisses the Dock again, about a second later. So a present that comes while a folder
     // was open moments ago is held back and made only if the folder has not come back by then.
-    const recent = Date.now() - lastOpen < 1500, hold = set.keepDown && !bypass && !handler && recent;
-    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, "folder open", folderOpen(), "recently", recent, "last seen open", lastOpen ? (Date.now() - lastOpen) + " ms ago" : "never", hold ? "-> held " + set.hold + " s" : "");
+    const hold = set.keepDown && !bypass && !handler && pending;
+    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, "folder open", folderOpen(), "pending", pending, hold ? "-> held " + set.hold + " s" : "");
     if (!hold) return orig();
     const mine = ++held;
     after(set.hold, () => attempt("held present", () => {
       if (mine !== held) return;
-      const open = folderOpen() === true, up = can(self, "isFloatingDockPresented") && !!self.isFloatingDockPresented();
-      if (set.trace) say(ms(), "held present: folder open", open, "presented", up, open || up ? "-> dropped" : "-> made now");
-      if (open || up) return;
+      if (folderOpen() === true) { if (set.trace) say(ms(), "held present: the folder came back -> dropped"); return; }
       bypass = true; try { self.call(PRESENT, animated, source, null); } finally { bypass = false; }
+      // While an app is in front the Dock does not come up: then the folder may still come back later, so stay pending.
+      after(0.4, () => attempt("held check", () => {
+        const up = can(self, "isFloatingDockPresented") && !!self.isFloatingDockPresented();
+        if (up) pending = false;
+        if (set.trace) say(ms(), "held present made, Dock up", up, up ? "" : "(an app is in front: still pending)");
+      }));
     }));
   }));
   if (c && c.instancesRespondToSelector_(DISMISS)) attempt("dismiss hook", () => hook(CTL, DISMISS, (self, orig, animated, handler) => {
