@@ -151,13 +151,14 @@ function applyGlass(on) {
 
 let on = true;
 let traceOn = false;
-function apply() { traceOn = on && !!pref("trace"); applyEdge(on); applyGrid(on); applyGlass(on); }
+let guardOn = false;
+function apply() { traceOn = on && !!pref("trace"); guardOn = on && !!pref("guard"); applyEdge(on); applyGrid(on); applyGlass(on); }
 apply();
 onPrefs(apply);
 onSwitch(state => { on = state; apply(); });
 every(3, apply);
 after(1, () => { probeModel(); report("t+1"); });
-log("DockEdge started v0.7");
+log("DockEdge started v0.8");
 
 // ---- v0.7: read-only trace of every dock icon layout update (last lines before a crash show the numbers) ----
 let traceSeq = 0;
@@ -201,9 +202,29 @@ function traceCall(l, iv) {
   });
 }
 
-safe("trace-hook", () => {
+let guardCount = 0;
+function ivKey(iv) { return safe("ivkey", () => String(iv.icon().nodeIdentifier())); }
+
+// SpringBoard's own layout at page-scroll time computes infinite spacing/insets for a 1-column dock (seen in the trace);
+// setCenter: with those numbers raises and ends SpringBoard, so such updates are skipped and the icon stays where it is.
+function metricsBad(l) {
+  const r = safe("metrics", () => {
+    const mt = l.layoutMetricsForOrientation_(Number(l.orientation()));
+    if (!mt) return false;
+    return [].concat(mt.iconSpacing(), mt.iconInsets()).some(x => !Number.isFinite(Number(x)));
+  });
+  return r === true;
+}
+
+safe("layout-hook", () => {
   hook("SBIconListView", "performDefaultAnimatedLayoutUpdateForIconView:withParameters:", (self, orig, iv, params) => {
-    if (traceOn && safe("cls", () => String(self.class()) === "SBDockIconListView") === true) traceCall(self, iv);
+    if (!(traceOn || guardOn)) return orig();
+    if (safe("cls", () => String(self.class()) === "SBDockIconListView") !== true) return orig();
+    if (traceOn) traceCall(self, iv);
+    if (guardOn && metricsBad(self)) {
+      if (guardCount++ < 20) log("DockEdge GUARD skipped a layout update, count", guardCount, ivKey(iv));
+      return;
+    }
     return orig();
   });
 });

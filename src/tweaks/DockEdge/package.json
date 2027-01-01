@@ -1,10 +1,10 @@
 {
   "id": "com.apext.dockedge",
   "name": "Dock Edge (experimental)",
-  "version": "0.7",
+  "version": "0.8",
   "author": "ApexT",
   "section": "Experiments",
-  "description": "Dock on the right/left edge, staged 1 x 4 grid, hide glass, and a read-only trace of dock layout numbers (for diagnosing the scroll crash).",
+  "description": "Dock on the right/left edge, staged 1 x 4 grid, hide glass, trace, and a guard that skips dock layout updates whose metrics are infinite (prevents the scroll crash).",
   "prefs": [
     {
       "key": "edge",
@@ -35,10 +35,16 @@
       "default": false
     },
     {
+      "key": "guard",
+      "title": "Guard against infinite layout metrics",
+      "kind": "switch",
+      "default": true
+    },
+    {
       "key": "trace",
       "title": "Trace dock layout (read-only)",
       "kind": "switch",
-      "default": true
+      "default": false
     },
     {
       "kind": "note",
