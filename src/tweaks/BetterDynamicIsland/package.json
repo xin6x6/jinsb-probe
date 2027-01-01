@@ -1,18 +1,53 @@
 {
   "id": "com.apext.betterisland",
   "name": "Better Dynamic Island",
-  "version": "0.1",
-  "author": "ApexT",
+  "version": "0.2",
+  "author": "ApexT; glass part by Lumid (Glass Island)",
   "section": "SpringBoard",
-  "description": "Liquid Glass Dynamic Island and notifications in the island, written from scratch. 0.1: glass background, darkening, and a probe for the notification and sound-bar parts. For iOS 27.",
+  "description": "Lumid's Glass Island (credited, 'only the two holes' and the camera test removed) plus notifications in the Dynamic Island written from scratch. 0.2: glass works; the notification part reads banners and studies SpringBoard's island elements. For iOS 27.",
   "prefs": [
-    { "key": "enabled", "title": "Enabled", "kind": "switch", "default": true },
-    { "key": "glass", "title": "Liquid Glass background", "kind": "switch", "default": true },
-    { "key": "dim", "title": "Darken the glass", "kind": "slider", "min": 0, "max": 0.9, "step": 0.05, "default": 0.25 },
-    { "key": "melt", "title": "Melt the camera cutout into the expanded island (not yet in 0.1)", "kind": "switch", "default": false },
-    { "key": "inside", "title": "Clear black box behind the sound bars (not yet in 0.1)", "kind": "switch", "default": true },
-    { "key": "notify", "title": "Notifications in the island (0.1: logs banners only)", "kind": "switch", "default": true },
-    { "key": "probe", "title": "Log the island's views and classes once (for development)", "kind": "switch", "default": true },
-    { "kind": "note", "title": "Turn off Glass Island and Notisland first. The camera and Face ID holes stay black: that is below SpringBoard and cannot be changed." }
+    {
+      "key": "enabled",
+      "title": "Enabled",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "glass",
+      "title": "Liquid Glass island",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "dim",
+      "title": "Darken the glass",
+      "kind": "slider",
+      "min": 0,
+      "max": 0.9,
+      "step": 0.05,
+      "default": 0.25
+    },
+    {
+      "key": "melt",
+      "title": "Melt the cutout into the expanded island",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "inside",
+      "title": "Clear black box behind the sound bars",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "notify",
+      "title": "Notifications in the island (0.2: reads banners only, not shown yet)",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "kind": "note",
+      "title": "Turn off Glass Island and Notisland first. The camera and Face ID holes stay black: that is below SpringBoard."
+    }
   ]
 }
