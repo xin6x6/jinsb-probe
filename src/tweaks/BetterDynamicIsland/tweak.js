@@ -309,7 +309,7 @@ function probe() {
 const ELEMENT = "SBAlertProvidedContentElement";
 const INITS = ["initWithIdentifier:contentProvider:", "initWithElementIdentifier:contentProvider:", "initWithClientIdentifier:elementIdentifier:contentProvider:",
                "initWithIdentifier:clientIdentifier:contentProvider:", "initWithContentProvider:elementIdentifier:", "initWithContentProvider:"];
-let initSel = undefined, shown = null, serial = 0;
+let initSel = undefined, shown = null, serial = 0, trailInfo = null;
 function findInit() {
   if (initSel !== undefined) return initSel;
   const E = cls(ELEMENT); initSel = null;
@@ -353,10 +353,15 @@ function controller() {
   for (const s of ["windowSceneManager", "embeddedDisplayWindowScene", "systemApertureController"]) { if (!responds(o, s)) { say("no", s); return null; } o = o.call(s); }
   return responds(o, "registerElement:") ? o : null;
 }
-function appIcon(bundle) {
-  const I = cls("UIImage");
-  if (bundle && responds(I, "_applicationIconImageForBundleIdentifier:format:scale:")) { const im = I._applicationIconImageForBundleIdentifier_format_scale_(bundle, 2, 3); if (im) return im; }
-  return I.systemImageNamed_("bell.fill");
+const fmtWidth = [0, 0, 0];
+function appIcon(bundle, pt) {
+  const I = cls("UIImage"), sel = "_applicationIconImageForBundleIdentifier:format:scale:";
+  if (!bundle || !responds(I, sel)) return I.systemImageNamed_("bell.fill");
+  const scale = Number(cls("UIScreen").mainScreen().scale()) || 3;
+  if (fmtWidth[0] + fmtWidth[1] + fmtWidth[2] < 1) { for (let f = 0; f <= 2; f++) tryDo("icon size", () => { const im = I.call(sel, bundle, f, scale); if (im) fmtWidth[f] = Number(im.size()[0]); }); say("icon formats", fmtWidth.join(" ")); }
+  let best = -1, largest = 0;
+  for (let f = 0; f <= 2; f++) { if (fmtWidth[f] > fmtWidth[largest]) largest = f; if (fmtWidth[f] >= pt && (best < 0 || fmtWidth[f] < fmtWidth[best])) best = f; }
+  return I.call(sel, bundle, best >= 0 ? best : largest, scale) || I.systemImageNamed_("bell.fill");
 }
 function hide() {
   const h = shown; shown = null; if (!h) return;
@@ -395,12 +400,11 @@ function appName(bundle) {
 // The banner is kept (SpringBoard's queue goes on) but not seen while ours shows.
 function hideBanner(p, hide) { tryDo("banner alpha", () => { const v = responds(p, "view") ? p.view() : null; if (v) v.setAlpha_(hide ? 0 : 1); }); }
 function watchMode(el, trail, n) {
-  if (!shown || shown.el !== el || n > 40) return;
+  if (!shown || shown.el !== el || n > 80 || !trailInfo) return;
   const m = responds(el, "layoutMode") ? Number(el.layoutMode()) : 0;
-  if (m === 3 && !shown.swapped) {
-    shown.swapped = true;
-    tryDo("now", () => trail.swapInText_textColor_(String(pref("nowText") || "now"), cls("UIColor").colorWithWhite_alpha_(1, 0.5)));
-    return;
+  if (m !== shown.lastMode && (m === 2 || m === 3)) {
+    shown.lastMode = m;
+    tryDo("trail", () => trailInfo.trail.swapInText_textColor_(m === 3 ? trailInfo.now : trailInfo.name, m === 3 ? trailInfo.grey : trailInfo.white));
   }
   after(0.1, () => watchMode(el, trail, n + 1));
 }
@@ -409,19 +413,23 @@ function show(n) {
   hide();
   const T = cls("SBUISystemApertureTextContentProvider"), IP = cls("SBUISystemApertureImageContentProvider");
   const cp = cls("SBUISystemApertureContentProvider").alloc().init();
-  const icon = appIcon(n.app);
-  cp.setLeadingContentViewProvider_(IP.alloc().initWithImage_(icon));
-  cp.setMinimalContentViewProvider_(IP.alloc().initWithImage_(icon));
-  const text = n.title || n.message || n.app;
-  // Look (after the reference screenshot): icon leading; app name trailing while small, then a grey "now" when large;
-  // the title in white semibold and the message in faded white below it.
-  const C = cls("UIColor"), F = cls("UIFont"), white = C.whiteColor(), faded = C.colorWithWhite_alpha_(1, 0.6);
-  const text3 = (t, f, c) => T.alloc().initWithText_style_font_textColor_(String(t), 0, f, c);
-  const trail = text3(appName(n.app), F.systemFontOfSize_weight_(15, 0.3), white);
+  // The image providers draw the image at its own size, so the icon is taken in the app icon format closest to the wanted
+  // points: a small one for compact and minimal, a large one for the expanded island. Sizes and fonts: small, as the system's.
+  const C = cls("UIColor"), F = cls("UIFont"), white = C.whiteColor(), faded = C.colorWithWhite_alpha_(1, 0.7), grey = C.colorWithWhite_alpha_(1, 0.5);
+  const big = onOff("big", true), name = appName(n.app);
+  const iconS = appIcon(n.app, number("iconSmall", 16, 32, 20)), iconB = appIcon(n.app, number("iconBig", 24, 56, 30));
+  cp.setLeadingContentViewProvider_(IP.alloc().initWithImage_(big ? iconB : iconS));
+  cp.setMinimalContentViewProvider_(IP.alloc().initWithImage_(iconS));
+  const text3 = (t, f, c, lines) => { const x = T.alloc().initWithText_style_font_textColor_(String(t), 0, f, c); if (lines !== 1 && responds(x, "setNumberOfLines:")) x.setNumberOfLines_(lines); return x; };
+  const semibold = sz => F.systemFontOfSize_weight_(sz, 0.3), regular = sz => F.systemFontOfSize_(sz);
+  const tSize = number("titleSize", 12, 20, 14), bSize = number("bodySize", 11, 18, 13), nowText = String(pref("nowText") || "now");
+  const shortName = name.length > 10 ? name.slice(0, 9) + "…" : name;
+  // opening large, the time text comes at once: the name would show while the island grows
+  const trail = text3(big ? nowText : shortName, semibold(bSize), big ? grey : white, 1);
   cp.setTrailingContentViewProvider_(trail);
-  const title = n.title || appName(n.app);
-  cp.setPrimaryContentViewProvider_(text3(title.slice(0, 60), F.systemFontOfSize_weight_(17, 0.4), white));
-  if (n.message) { const m = text3(String(n.message).slice(0, 160), F.systemFontOfSize_weight_(16, 0), faded); if (responds(m, "setNumberOfLines:")) m.setNumberOfLines_(2); cp.setSecondaryContentViewProvider_(m); }
+  cp.setPrimaryContentViewProvider_(text3(String(n.title || name).slice(0, 60), semibold(tSize), white, 1));
+  cp.setSecondaryContentViewProvider_(text3(String(n.message || " ").replace(/\s*\n+\s*/g, " ").slice(0, 160), regular(bSize), faded, 2));
+  trailInfo = { trail, name: shortName, now: nowText, white, grey };
   const id = "com.apext.betterisland." + (++serial), E = cls(ELEMENT).alloc();
   const el = sel === "initWithClientIdentifier:elementIdentifier:contentProvider:" ? E.call(sel, "com.apext.betterisland", id, cp)
            : sel === "initWithIdentifier:clientIdentifier:contentProvider:" ? E.call(sel, id, "com.apext.betterisland", cp)
@@ -479,7 +487,7 @@ function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify
 apply();
 onPrefs(apply);
 onSwitch(s => { running = s; apply(); });
-say("notifications part started 0.5.1");
+say("notifications part started 0.5.2");
 
 })();
 onPrefs(() => { for (const f of BDI_PREFS) try { f(); } catch (e) { log("BDI: settings failed:", String(e)); } });

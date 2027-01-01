@@ -1,7 +1,7 @@
 {
   "id": "com.apext.betterisland",
   "name": "Better Dynamic Island",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "author": "ApexT; glass part by Lumid (Glass Island)",
   "section": "SpringBoard",
   "description": "Lumid's Glass Island (credited, 'only the two holes' and the camera test removed) plus notifications on the Dynamic Island written from scratch. For iOS 27.",
@@ -56,6 +56,42 @@
       "title": "Right side text when large",
       "kind": "text",
       "default": "now"
+    },
+    {
+      "key": "titleSize",
+      "title": "Title size",
+      "kind": "slider",
+      "min": 12,
+      "max": 20,
+      "step": 1,
+      "default": 14
+    },
+    {
+      "key": "bodySize",
+      "title": "Message size",
+      "kind": "slider",
+      "min": 11,
+      "max": 18,
+      "step": 1,
+      "default": 13
+    },
+    {
+      "key": "iconSmall",
+      "title": "Small icon",
+      "kind": "slider",
+      "min": 16,
+      "max": 32,
+      "step": 1,
+      "default": 20
+    },
+    {
+      "key": "iconBig",
+      "title": "Large icon",
+      "kind": "slider",
+      "min": 24,
+      "max": 56,
+      "step": 1,
+      "default": 30
     },
     {
       "key": "hold",
