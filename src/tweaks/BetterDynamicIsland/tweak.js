@@ -344,7 +344,12 @@ function identity(id) {
   return idMaker.s === ID_INITS[0] ? o.call(idMaker.s, "com.apext.betterisland", id) : o.call(idMaker.s, id, "com.apext.betterisland");
 }
 function controller() {
-  let o = cls("UIApplication").sharedApplication();
+  // Elements are registered with the island's coordinator (UIApplication -systemApertureCoordinator), which lays them out;
+  // the controller below it takes them but never shows them (0.4.x).
+  const app = cls("UIApplication").sharedApplication();
+  if (responds(app, "systemApertureCoordinator")) { const c = app.systemApertureCoordinator(); if (responds(c, "registerElement:")) return c; }
+  say("no coordinator, trying the controller");
+  let o = app;
   for (const s of ["windowSceneManager", "embeddedDisplayWindowScene", "systemApertureController"]) { if (!responds(o, s)) { say("no", s); return null; } o = o.call(s); }
   return responds(o, "registerElement:") ? o : null;
 }
@@ -355,6 +360,7 @@ function appIcon(bundle) {
 }
 function hide() {
   const h = shown; shown = null; if (!h) return;
+  tryDo("large off", () => { if (h.large && responds(h.large, "invalidate")) h.large.invalidate(); });
   tryDo("hide", () => {
     if (h.token && responds(h.token, "invalidateWithReason:")) h.token.invalidateWithReason_("BDI");
     else if (h.token && responds(h.token, "invalidate")) h.token.invalidate();
@@ -368,24 +374,28 @@ function elementState(el) {
   for (const k of ["elementHost", "layoutHost", "platformElementHost", "alertHost"]) if (responds(el, k)) { const h = el.call(k); out.push(k + "=" + (h ? String(h.class()) : "nil")); }
   return out.join(" ");
 }
-let hostMapped = false;
-function nudge(el) {
-  const host = el.layoutHost(); if (!host) { say("nudge: no layout host"); return; }
-  const lines = String(host.class()._shortMethodDescription()).split("\n").map(x => x.trim());
-  if (!hostMapped) { hostMapped = true; for (const l of lines.filter(x => /layoutmode|alert|prefer|activat|prominen|urgent/i.test(x)).slice(0, 60)) say("host", l.slice(0, 190)); }
-  const picked = [];
-  for (const l of lines) {
-    const m = /^- \(void\) ((\w*(LayoutMode|Preferred|Prominen|Urgen)\w*(Invalidate|Update|Change)\w*)(:\(id\)arg1)?);/.exec(l) ||
-              /^- \(void\) ((\w*(Invalidate|Update|Change)\w*(LayoutMode|Preferred|Prominen|Urgen)\w*)(:\(id\)arg1)?);/.exec(l);
-    if (!m) continue;
-    const sel = m[2] + (m[5] ? ":" : ""); if (picked.indexOf(sel) >= 0) continue; picked.push(sel);
-    tryDo("nudge " + sel, () => { if (m[5]) host.call(sel, el); else host.call(sel); say("nudged", sel); });
-  }
-  if (!picked.length) say("nudge: nothing to call on", String(host.class()));
-  if (responds(el, "setLayoutMode:reason:") && Number(el.layoutMode()) === 0) say("still mode 0 after nudge");
+// Large: the element's alert host is asked to prefer layout mode 3 (SAUILayoutModePreference), with the change reason its
+// current preference already carries. The host exists only once the coordinator has taken the element, so it is waited for.
+function openLarge(el, n) {
+  const host = responds(el, "alertHost") ? el.alertHost() : null;
+  if (!host) { if (n < 15) after(0.05, () => tryDo("large", () => openLarge(el, n + 1))); else say("large: no alert host"); return; }
+  const cur = responds(host, "layoutModePreference") ? host.layoutModePreference() : null;
+  const reason = cur && responds(cur, "layoutModeChangeReason") ? Number(cur.layoutModeChangeReason()) : -1;
+  const P = cls("SAUILayoutModePreference");
+  if (!P || reason < 0 || !responds(host, "_updatePreferredLayoutModeAssertionWithPreference:")) { say("large: cannot ask (reason", reason, ")"); return; }
+  const want = P.alloc().initWithPreferredLayoutMode_reason_(3, reason);
+  if (shown && shown.el === el) shown.large = host._updatePreferredLayoutModeAssertionWithPreference_(want);
+  say("large: asked, reason", reason);
 }
+function appName(bundle) {
+  const P = cls("LSApplicationProxy"), p = bundle && P ? P.applicationProxyForIdentifier_(bundle) : null;
+  const n = p && responds(p, "localizedName") ? p.localizedName() : null;
+  return n ? String(n) : String(bundle || "");
+}
+// The banner is kept (SpringBoard's queue goes on) but not seen while ours shows.
+function hideBanner(p, hide) { tryDo("banner alpha", () => { const v = responds(p, "view") ? p.view() : null; if (v) v.setAlpha_(hide ? 0 : 1); }); }
 function show(n) {
-  const sel = findInit(), ctl = controller(); if (!sel || !ctl) { say("cannot show: init", sel, "controller", !!ctl); return; }
+  const sel = findInit(), ctl = controller(); if (!sel || !ctl) { say("cannot show: init", sel, "controller", !!ctl); return false; }
   hide();
   const T = cls("SBUISystemApertureTextContentProvider"), IP = cls("SBUISystemApertureImageContentProvider");
   const cp = cls("SBUISystemApertureContentProvider").alloc().init();
@@ -393,13 +403,17 @@ function show(n) {
   cp.setLeadingContentViewProvider_(IP.alloc().initWithImage_(icon));
   cp.setMinimalContentViewProvider_(IP.alloc().initWithImage_(icon));
   const text = n.title || n.message || n.app;
-  cp.setTrailingContentViewProvider_(T.alloc().initWithText_style_(String(text).slice(0, 40), 0));
+  cp.setTrailingContentViewProvider_(T.alloc().initWithText_style_(appName(n.app), 0));
+  if (n.title) cp.setPrimaryContentViewProvider_(T.alloc().initWithText_style_(String(n.title).slice(0, 60), 0));
+  if (n.message) { const m = T.alloc().initWithText_style_(String(n.message).slice(0, 160), 0); if (responds(m, "setNumberOfLines:")) m.setNumberOfLines_(3); cp.setSecondaryContentViewProvider_(m); }
   const id = "com.apext.betterisland." + (++serial), E = cls(ELEMENT).alloc();
   const el = sel === "initWithClientIdentifier:elementIdentifier:contentProvider:" ? E.call(sel, "com.apext.betterisland", id, cp)
            : sel === "initWithIdentifier:clientIdentifier:contentProvider:" ? E.call(sel, id, "com.apext.betterisland", cp)
            : sel === "initWithContentProvider:elementIdentifier:" ? E.call(sel, cp, id)
            : sel === "initWithContentProvider:" ? E.call(sel, cp) : (() => { const ident = identity(id); if (!ident) return null; return E.call(sel, ident, cp); })();
-  if (!el) { say("element init returned nil"); return; }
+  if (!el) { say("element init returned nil"); return false; }
+  if (responds(el, "setMinimumSupportedLayoutMode:")) el.setMinimumSupportedLayoutMode_(1);
+  if (responds(el, "setMaximumSupportedLayoutMode:")) el.setMaximumSupportedLayoutMode_(3);
   if (responds(el, "setPreferredLayoutMode:")) el.setPreferredLayoutMode_(2);
   // 0.4.1: registered and given an assertion, but never on screen. Alerts of SpringBoard ask to be seen: urgent and prominent.
   if (responds(el, "setUrgent:")) el.setUrgent_(true);
@@ -407,11 +421,12 @@ function show(n) {
   const token = ctl.registerElement_(el);
   // 0.4.2: hosted (elementHost, layoutHost and alertHost are set) but layoutMode stays 0. The host decides the mode when it is
   // told the element's preference changed: its invalidate / update methods that take the element or nothing are called.
-  after(0.1, () => tryDo("nudge", () => nudge(el)));
+  if (onOff("big", true)) openLarge(el, 0);
   for (const t of [0.5, 1.5]) after(t, () => tryDo("state", () => say("state after", t, "s:", elementState(el))));
   shown = { el, ctl, token }; const me = shown;
   say("shown:", text, "token", token ? String(token.class()) : "nil");
   after(number("hold", 2, 10, 4), () => { if (shown === me) hide(); });
+  return !!token;
 }
 const number = (k, lo, hi, d) => { const v = Number(pref(k)); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 let testWas = false;
@@ -431,7 +446,7 @@ function hooks() {
   if (hooked) return; hooked = true;
   const D = "SBNotificationBannerDestination", S = "presentableWillAppearAsBanner:";
   if (cls(D) && cls(D).instancesRespondToSelector_(S)) hook(D, S, (self, orig, p) => {
-    if (notifyOn) tryDo("banner", () => { const b = readBanner(self, p); say("banner", b ? JSON.stringify(b) : "no request for " + String(p.class())); if (b) after(0, () => tryDo("show", () => show(b))); });
+    if (notifyOn) tryDo("banner", () => { const b = readBanner(self, p); say("banner", b ? JSON.stringify(b) : "no request for " + String(p.class())); if (b) { hideBanner(p, true); after(0, () => { if (!tryDo("show", () => show(b), false)) hideBanner(p, false); }); } });
     return orig();
   }); else say("no", D, S);
   const C = "SBSystemApertureController", R = "registerElement:";
@@ -447,7 +462,7 @@ function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify
 apply();
 onPrefs(apply);
 onSwitch(s => { running = s; apply(); });
-say("notifications part started 0.4.3");
+say("notifications part started 0.5");
 
 })();
 onPrefs(() => { for (const f of BDI_PREFS) try { f(); } catch (e) { log("BDI: settings failed:", String(e)); } });
