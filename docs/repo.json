@@ -24,13 +24,13 @@
   },
   {
    "id": "com.apext.homerotate",
-   "name": "Home Rotate (recovery)",
-   "version": "0.3",
+   "name": "Home Rotate (experimental)",
+   "version": "0.4",
    "author": "ApexT",
-   "description": "恢复系统方向策略，暂停桌面横屏。请竖屏关闭旧版后更新并重启 SpringBoard。",
+   "description": "横放时旋转桌面和 Dock 的方形图标。保持系统窗口方向。请关闭 Dock Edge。状态栏、搜索和长方形组件保留原方向。",
    "section": "Experiments",
-   "file": "packages/com.apext.homerotate-0.3.json",
-   "sha256": "d174744df04421ad1458a0f3b9dfeec748e3ae5ad5ac8d8161264cbcb9eaee29"
+   "file": "packages/com.apext.homerotate-0.4.json",
+   "sha256": "bb17dc050802de827ad1a90889b7020bab792db52528ea67acec3dd9279b3103"
   }
  ]
 }
