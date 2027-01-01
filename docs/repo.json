@@ -5,12 +5,12 @@
   {
    "id": "com.apext.betterisland",
    "name": "Better Dynamic Island",
-   "version": "0.4.1",
+   "version": "0.4.2",
    "author": "ApexT; glass part by Lumid (Glass Island)",
    "description": "Lumid's Glass Island (credited, 'only the two holes' and the camera test removed) plus notifications on the Dynamic Island written from scratch. 0.4: first notifications on the island (the banner still shows too). For iOS 27.",
    "section": "SpringBoard",
-   "file": "packages/com.apext.betterisland-0.4.1.json",
-   "sha256": "c95d9c936c8e4f08c9e5f08165b6b4b7c13dea08f92ba106c5347112c0ed2a4a"
+   "file": "packages/com.apext.betterisland-0.4.2.json",
+   "sha256": "62512b278930d3209305f4e6ddf061730275d5eff12a19abd988e778943f922b"
   },
   {
    "id": "com.apext.dockedge",

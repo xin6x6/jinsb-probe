@@ -362,6 +362,12 @@ function hide() {
     say("hidden");
   });
 }
+function elementState(el) {
+  const out = [];
+  for (const k of ["layoutMode", "preferredLayoutMode", "isSuppressed", "isUrgent", "isProminent", "isPreviewing", "isExpanding"]) if (responds(el, k)) out.push(k + "=" + String(el.call(k)));
+  for (const k of ["elementHost", "layoutHost", "platformElementHost", "alertHost"]) if (responds(el, k)) { const h = el.call(k); out.push(k + "=" + (h ? String(h.class()) : "nil")); }
+  return out.join(" ");
+}
 function show(n) {
   const sel = findInit(), ctl = controller(); if (!sel || !ctl) { say("cannot show: init", sel, "controller", !!ctl); return; }
   hide();
@@ -379,7 +385,11 @@ function show(n) {
            : sel === "initWithContentProvider:" ? E.call(sel, cp) : (() => { const ident = identity(id); if (!ident) return null; return E.call(sel, ident, cp); })();
   if (!el) { say("element init returned nil"); return; }
   if (responds(el, "setPreferredLayoutMode:")) el.setPreferredLayoutMode_(2);
+  // 0.4.1: registered and given an assertion, but never on screen. Alerts of SpringBoard ask to be seen: urgent and prominent.
+  if (responds(el, "setUrgent:")) el.setUrgent_(true);
+  if (responds(el, "setProminent:")) el.setProminent_(true);
   const token = ctl.registerElement_(el);
+  for (const t of [0.3, 1.5]) after(t, () => tryDo("state", () => say("state after", t, "s:", elementState(el))));
   shown = { el, ctl, token }; const me = shown;
   say("shown:", text, "token", token ? String(token.class()) : "nil");
   after(number("hold", 2, 10, 4), () => { if (shown === me) hide(); });
@@ -418,7 +428,7 @@ function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify
 apply();
 onPrefs(apply);
 onSwitch(s => { running = s; apply(); });
-say("notifications part started 0.4.1");
+say("notifications part started 0.4.2");
 
 })();
 onPrefs(() => { for (const f of BDI_PREFS) try { f(); } catch (e) { log("BDI: settings failed:", String(e)); } });
