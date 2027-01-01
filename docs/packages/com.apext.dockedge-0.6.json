@@ -1,0 +1,43 @@
+{
+ "id": "com.apext.dockedge",
+ "name": "Dock Edge (experimental)",
+ "version": "0.6",
+ "author": "ApexT",
+ "description": "Dock on the right/left edge. Staged 1 x 4 icon grid that also fixes the dock model grid (KVC), and an option to hide the dock glass.",
+ "section": "Experiments",
+ "prefs": [
+  {
+   "key": "edge",
+   "title": "Edge",
+   "kind": "choice",
+   "default": "Right",
+   "options": [
+    "Right",
+    "Left"
+   ]
+  },
+  {
+   "key": "gridStage",
+   "title": "Vertical grid stage",
+   "kind": "choice",
+   "default": "Off",
+   "options": [
+    "Off",
+    "1 config + model",
+    "2 + setIconsNeedLayout",
+    "3 + layoutIconsNow"
+   ]
+  },
+  {
+   "key": "hideGlass",
+   "title": "Hide dock glass",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "kind": "note",
+   "title": "Raise the stage one step at a time. If SpringBoard resprings, the last DockEdge STEP line in the log is the step that crashed. Switch the tweak off to restore."
+  }
+ ],
+ "script": "// dockEdge is a UIRectEdge: 2 = left, 4 = bottom, 8 = right.\nfunction safe(label, fn) {\n  try { return fn(); } catch (e) { log(\"DockEdge\", label, \"ERROR\", String(e)); return null; }\n}\n\nlet origEdge = null;\nlet origCfg = null;\nlet modelProbed = false;\nlet patched = false;\n\nfunction dockList() { return views(\"SBDockIconListView\")[0]; }\n\nfunction applyEdge(on) {\n  if (origEdge === null) {\n    const r0 = views(\"SBRootFolderView\")[0];\n    if (r0) safe(\"read\", () => { origEdge = Number(r0.dockEdge()); log(\"DockEdge original edge =\", origEdge); });\n  }\n  const w = on ? (String(pref(\"edge\")) === \"Left\" ? 2 : 8) : (origEdge === null ? 4 : origEdge);\n  for (const root of views(\"SBRootFolderView\")) {\n    safe(\"root\", () => {\n      if (Number(root.dockEdge()) !== w) {\n        log(\"DockEdge STEP set root edge\", w);\n        root.setDockEdge_(w);\n        root.updateDockViewOrientation();\n        root.setNeedsLayout();\n        root.layoutIfNeeded();\n        log(\"DockEdge STEP root edge done, now\", Number(root.dockEdge()));\n      }\n    });\n  }\n  for (const dock of views(\"SBDockView\")) {\n    safe(\"dock\", () => {\n      if (Number(dock.dockEdge()) !== w) { dock.setDockEdge_(w); dock.setNeedsLayout(); }\n    });\n  }\n}\n\nfunction readCfg(c) {\n  return {\n    pc: Number(c.numberOfPortraitColumns()), pr: Number(c.numberOfPortraitRows()),\n    lc: Number(c.numberOfLandscapeColumns()), lr: Number(c.numberOfLandscapeRows())\n  };\n}\n\nfunction report(tag) {\n  const l = dockList();\n  if (!l) return;\n  safe(\"report\", () => {\n    log(\"DockEdge\", tag, \"cols\", Number(l.iconColumnsForCurrentOrientation()),\n      \"rows\", Number(l.iconRowsForCurrentOrientation()), \"list\", JSON.stringify(l.frame()));\n    let i = 0;\n    for (const s of l.subviews()) { if (i++ >= 8) break; log(\"DockEdge\", tag, \"icon\", JSON.stringify(s.frame())); }\n  });\n}\n\n// The dock's model keeps its own grid size (ivar _gridSize, struct {uint16 w, h}); Dock5 changes it together with the config.\nfunction probeModel() {\n  if (modelProbed) return;\n  const l = dockList();\n  if (!l) return;\n  modelProbed = true;\n  const m = safe(\"model\", () => l.model());\n  if (!m) return;\n  safe(\"model.info\", () => log(\"DockEdge model maxNumberOfIcons\", Number(m.maxNumberOfIcons())));\n  safe(\"model.methods\", () => {\n    const re = /grid|capacity|maxnumber|size/i;\n    const lines = String(cls(\"SBIconListModel\")._shortMethodDescription()).split(\"\\n\").filter(x => re.test(x));\n    for (const x of lines.slice(0, 40)) log(\"DockEdge MM\", x.trim().slice(0, 170));\n  });\n  safe(\"model.ivars\", () => {\n    const re = /grid|capacity|maxnumber|size/i;\n    const iv = String(m._ivarDescription()).split(\"\\n\").filter(x => re.test(x));\n    for (const x of iv.slice(0, 20)) log(\"DockEdge MV\", x.trim().slice(0, 170));\n  });\n}\n\nfunction stageNum() {\n  const s = String(pref(\"gridStage\"));\n  return s === \"Off\" ? 0 : Number(s.charAt(0));\n}\n\nfunction setCfg(c, cols, rows) {\n  c.setNumberOfPortraitRows_(rows); c.setNumberOfLandscapeRows_(rows);\n  c.setNumberOfPortraitColumns_(cols); c.setNumberOfLandscapeColumns_(cols);\n}\n\n// Returns true when the model's _gridSize can be written by KVC; an unknown KVC key would end SpringBoard.\nfunction modelWritable(m) {\n  const ok = safe(\"ivar-check\", () => String(m._ivarDescription()).includes(\"_gridSize\"));\n  const direct = safe(\"direct-check\", () => cls(\"SBIconListModel\").accessInstanceVariablesDirectly());\n  return ok === true && !!direct;\n}\n\n// Config and model are changed together; the new model value is read from the list view, which follows the config.\nfunction setGrid(l, c, m, cols, rows) {\n  setCfg(c, cols, rows);\n  const g = l.gridSizeForCurrentOrientation();\n  if (!Array.isArray(g) || Number(g[0]) !== cols || Number(g[1]) !== rows) {\n    log(\"DockEdge unexpected grid size\", JSON.stringify(g), \"- reverting config\");\n    setCfg(c, origCfg.pc, origCfg.pr);\n    return false;\n  }\n  m.setValue_forKey_(l.valueForKey_(\"gridSizeForCurrentOrientation\"), \"_gridSize\");\n  return true;\n}\n\nfunction applyGrid(on) {\n  const l = dockList();\n  if (!l) return;\n  const st = on ? stageNum() : 0;\n  safe(\"grid\", () => {\n    const c = l.layout().layoutConfiguration();\n    if (origCfg === null) { origCfg = readCfg(c); log(\"DockEdge original grid\", JSON.stringify(origCfg)); }\n    const vertical = st > 0;\n    const want = vertical ? { pc: 1, pr: 4, lc: 1, lr: 4 } : origCfg;\n    const cur = readCfg(c);\n    const same = cur.pc === want.pc && cur.pr === want.pr && cur.lc === want.lc && cur.lr === want.lr;\n    if (same && !(vertical === false && patched)) return;\n    const m = l.model();\n    if (!modelWritable(m)) { log(\"DockEdge model _gridSize not writable - grid left alone\"); return; }\n    if (vertical) {\n      log(\"DockEdge STEP set grid config + model\", JSON.stringify(want), \"stage\", st);\n      if (!setGrid(l, c, m, 1, 4)) return;\n      patched = true;\n    } else {\n      log(\"DockEdge STEP restore grid config + model\", JSON.stringify(origCfg));\n      if (!setGrid(l, c, m, origCfg.pc, origCfg.pr)) return;\n      patched = false;\n    }\n    log(\"DockEdge STEP grid done\", JSON.stringify(readCfg(c)), \"max\", Number(m.maxNumberOfIcons()));\n    if (st >= 2 || !vertical) { log(\"DockEdge STEP setIconsNeedLayout\"); l.setIconsNeedLayout(); log(\"DockEdge STEP setIconsNeedLayout done\"); }\n    if (st >= 3 || !vertical) { log(\"DockEdge STEP layoutIconsNow\"); l.layoutIconsNow(); log(\"DockEdge STEP layoutIconsNow done\"); }\n    after(1, () => report(\"grid+1\"));\n    after(4, () => report(\"grid+4\"));\n  });\n}\n\nfunction applyGlass(on) {\n  for (const d of views(\"SBDockView\")) {\n    safe(\"glass\", () => {\n      const bg = d.backgroundView();\n      if (!bg) return;\n      const hide = on && !!pref(\"hideGlass\");\n      if (bg.isHidden() !== hide) {\n        log(\"DockEdge STEP glass hidden ->\", hide, String(bg.class()), JSON.stringify(bg.frame()));\n        bg.setHidden_(hide);\n      }\n    });\n  }\n}\n\nlet on = true;\nfunction apply() { applyEdge(on); applyGrid(on); applyGlass(on); }\napply();\nonPrefs(apply);\nonSwitch(state => { on = state; apply(); });\nevery(3, apply);\nafter(1, () => { probeModel(); report(\"t+1\"); });\nlog(\"DockEdge started v0.5\");\n"
+}

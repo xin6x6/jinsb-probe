@@ -1,14 +1,42 @@
 {
   "id": "com.apext.dockedge",
   "name": "Dock Edge (experimental)",
-  "version": "0.5",
+  "version": "0.6",
   "author": "ApexT",
   "section": "Experiments",
-  "description": "Dock on the right/left edge. Staged 1 x 4 icon grid (one step at a time) and an option to hide the dock glass.",
+  "description": "Dock on the right/left edge. Staged 1 x 4 icon grid that also fixes the dock model grid (KVC), and an option to hide the dock glass.",
   "prefs": [
-    { "key": "edge", "title": "Edge", "kind": "choice", "default": "Right", "options": ["Right", "Left"] },
-    { "key": "gridStage", "title": "Vertical grid stage", "kind": "choice", "default": "Off", "options": ["Off", "1 config only", "2 + setIconsNeedLayout", "3 + layoutIconsNow"] },
-    { "key": "hideGlass", "title": "Hide dock glass", "kind": "switch", "default": false },
-    { "kind": "note", "title": "Raise the stage one step at a time. If SpringBoard resprings, the last DockEdge STEP line in the log is the step that crashed. Switch the tweak off to restore." }
+    {
+      "key": "edge",
+      "title": "Edge",
+      "kind": "choice",
+      "default": "Right",
+      "options": [
+        "Right",
+        "Left"
+      ]
+    },
+    {
+      "key": "gridStage",
+      "title": "Vertical grid stage",
+      "kind": "choice",
+      "default": "Off",
+      "options": [
+        "Off",
+        "1 config + model",
+        "2 + setIconsNeedLayout",
+        "3 + layoutIconsNow"
+      ]
+    },
+    {
+      "key": "hideGlass",
+      "title": "Hide dock glass",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "kind": "note",
+      "title": "Raise the stage one step at a time. If SpringBoard resprings, the last DockEdge STEP line in the log is the step that crashed. Switch the tweak off to restore."
+    }
   ]
 }

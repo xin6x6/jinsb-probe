@@ -5,12 +5,12 @@
   {
    "id": "com.apext.dockedge",
    "name": "Dock Edge (experimental)",
-   "version": "0.5",
+   "version": "0.6",
    "author": "ApexT",
-   "description": "Dock on the right/left edge. Staged 1 x 4 icon grid (one step at a time) and an option to hide the dock glass.",
+   "description": "Dock on the right/left edge. Staged 1 x 4 icon grid that also fixes the dock model grid (KVC), and an option to hide the dock glass.",
    "section": "Experiments",
-   "file": "packages/com.apext.dockedge-0.5.json",
-   "sha256": "957f72a6c622c5bac0ab5ca3ff06c7c8c68f3dbd7720338ee0c9c02dd64d2e11"
+   "file": "packages/com.apext.dockedge-0.6.json",
+   "sha256": "bb1f3d4aa26750563cc8c0714d445c317d2fa5d3a4719870f901ee1b95e809d6"
   },
   {
    "id": "com.apext.dockprobe",

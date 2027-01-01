@@ -6,6 +6,7 @@ function safe(label, fn) {
 let origEdge = null;
 let origCfg = null;
 let modelProbed = false;
+let patched = false;
 
 function dockList() { return views("SBDockIconListView")[0]; }
 
@@ -52,18 +53,22 @@ function report(tag) {
   });
 }
 
-// Read-only: the dock's model also holds a grid size (Dock5 changes both the config and the model).
+// The dock's model keeps its own grid size (ivar _gridSize, struct {uint16 w, h}); Dock5 changes it together with the config.
 function probeModel() {
   if (modelProbed) return;
   const l = dockList();
   if (!l) return;
   modelProbed = true;
-  safe("model", () => {
-    const m = l.model();
-    log("DockEdge model", String(m.class()), "maxNumberOfIcons", Number(m.maxNumberOfIcons()));
+  const m = safe("model", () => l.model());
+  if (!m) return;
+  safe("model.info", () => log("DockEdge model maxNumberOfIcons", Number(m.maxNumberOfIcons())));
+  safe("model.methods", () => {
     const re = /grid|capacity|maxnumber|size/i;
-    const lines = String(cls(String(m.class()))._shortMethodDescription()).split("\n").filter(x => re.test(x));
+    const lines = String(cls("SBIconListModel")._shortMethodDescription()).split("\n").filter(x => re.test(x));
     for (const x of lines.slice(0, 40)) log("DockEdge MM", x.trim().slice(0, 170));
+  });
+  safe("model.ivars", () => {
+    const re = /grid|capacity|maxnumber|size/i;
     const iv = String(m._ivarDescription()).split("\n").filter(x => re.test(x));
     for (const x of iv.slice(0, 20)) log("DockEdge MV", x.trim().slice(0, 170));
   });
@@ -74,7 +79,31 @@ function stageNum() {
   return s === "Off" ? 0 : Number(s.charAt(0));
 }
 
-// Capacity never drops below 4: grow first, then shrink.
+function setCfg(c, cols, rows) {
+  c.setNumberOfPortraitRows_(rows); c.setNumberOfLandscapeRows_(rows);
+  c.setNumberOfPortraitColumns_(cols); c.setNumberOfLandscapeColumns_(cols);
+}
+
+// Returns true when the model's _gridSize can be written by KVC; an unknown KVC key would end SpringBoard.
+function modelWritable(m) {
+  const ok = safe("ivar-check", () => String(m._ivarDescription()).includes("_gridSize"));
+  const direct = safe("direct-check", () => cls("SBIconListModel").accessInstanceVariablesDirectly());
+  return ok === true && !!direct;
+}
+
+// Config and model are changed together; the new model value is read from the list view, which follows the config.
+function setGrid(l, c, m, cols, rows) {
+  setCfg(c, cols, rows);
+  const g = l.gridSizeForCurrentOrientation();
+  if (!Array.isArray(g) || Number(g[0]) !== cols || Number(g[1]) !== rows) {
+    log("DockEdge unexpected grid size", JSON.stringify(g), "- reverting config");
+    setCfg(c, origCfg.pc, origCfg.pr);
+    return false;
+  }
+  m.setValue_forKey_(l.valueForKey_("gridSizeForCurrentOrientation"), "_gridSize");
+  return true;
+}
+
 function applyGrid(on) {
   const l = dockList();
   if (!l) return;
@@ -86,16 +115,19 @@ function applyGrid(on) {
     const want = vertical ? { pc: 1, pr: 4, lc: 1, lr: 4 } : origCfg;
     const cur = readCfg(c);
     const same = cur.pc === want.pc && cur.pr === want.pr && cur.lc === want.lc && cur.lr === want.lr;
-    if (same) return;
-    log("DockEdge STEP set grid config", JSON.stringify(want), "stage", st);
+    if (same && !(vertical === false && patched)) return;
+    const m = l.model();
+    if (!modelWritable(m)) { log("DockEdge model _gridSize not writable - grid left alone"); return; }
     if (vertical) {
-      c.setNumberOfPortraitRows_(want.pr); c.setNumberOfLandscapeRows_(want.lr);
-      c.setNumberOfPortraitColumns_(want.pc); c.setNumberOfLandscapeColumns_(want.lc);
+      log("DockEdge STEP set grid config + model", JSON.stringify(want), "stage", st);
+      if (!setGrid(l, c, m, 1, 4)) return;
+      patched = true;
     } else {
-      c.setNumberOfPortraitColumns_(want.pc); c.setNumberOfLandscapeColumns_(want.lc);
-      c.setNumberOfPortraitRows_(want.pr); c.setNumberOfLandscapeRows_(want.lr);
+      log("DockEdge STEP restore grid config + model", JSON.stringify(origCfg));
+      if (!setGrid(l, c, m, origCfg.pc, origCfg.pr)) return;
+      patched = false;
     }
-    log("DockEdge STEP config set", JSON.stringify(readCfg(c)));
+    log("DockEdge STEP grid done", JSON.stringify(readCfg(c)), "max", Number(m.maxNumberOfIcons()));
     if (st >= 2 || !vertical) { log("DockEdge STEP setIconsNeedLayout"); l.setIconsNeedLayout(); log("DockEdge STEP setIconsNeedLayout done"); }
     if (st >= 3 || !vertical) { log("DockEdge STEP layoutIconsNow"); l.layoutIconsNow(); log("DockEdge STEP layoutIconsNow done"); }
     after(1, () => report("grid+1"));
