@@ -13,7 +13,7 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
-function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: false, hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, trace: flag("trace", false) }; }   // ApexT: three more
+function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), keepDown: false, hold: parseFloat(String(pref("holdDelay") || "0.8")) || 0.8, alphaHide: flag("alphaHide", true), trace: flag("trace", false) }; }   // ApexT: three more
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
   if (!gates) { if (!on) return; const c = cls(CTL); gates = ["isFloatingDockSupported", "isFloatingDockUtilitiesSupported"].filter(s => can(c, s)).map(s => always("+" + CTL, s, 1)).filter(Boolean); if (!gates.length) throw new Error("no gate"); }
@@ -47,6 +47,7 @@ function library(home, s, ctx) {                                  // the App Lib
   if (!m) return false; ctx.call("setModalLibraryController:", m); return wire(m);
 }
 function options() {
+  if (state) attempt("iPhone Dock", () => { const want = set.alphaHide; if (want !== !state.old.isHidden()) hideStock(state.old, true); });
   const dock = dockOf(state.controller); if (!dock) return; const side = get(dock, "suggestionsViewController"), model = get(side, "suggestionsModel") || get(dock, "suggestionsModel"), d = get(model, "floatingDockDefaults");
   if (can(d, "setRecentsEnabled:")) d.call("setRecentsEnabled:", set.recent); if (can(d, "setAppLibraryEnabled:")) d.call("setAppLibraryEnabled:", set.library); if (can(model, "_reloadRecentsAndSuggestions")) model.call("_reloadRecentsAndSuggestions");
   const lib = set.library && state.library; if (can(dock, "setLibraryPodIconEnabled:")) dock.call("setLibraryPodIconEnabled:", lib); if (lib && can(dock, "_rebuildLibraryPodIcon")) dock.call("_rebuildLibraryPodIcon"); if (can(dock, "setLibraryPodIconVisible:")) dock.call("setLibraryPodIconVisible:", lib);
@@ -58,9 +59,9 @@ function apply() {
   if (++tries > 3) { say("gave up"); return true; } gate(true); const d = defaults(), had = !!d.call("boolForKey:", KEY), before = get(ctx, "floatingDockController"), home = s.homeScreenController();
   if (set.library && !had) d.call("setBool:forKey:", true, KEY);
   const c = before || control || create(home, s); if (!c) { gate(false); if (!had) d.call("setBool:forKey:", false, KEY); say("no Dock controller on this iOS"); return true; }
-  control = c; if (!before) ctx.call("setFloatingDockController:", c); const mine = !!before && old.isHidden();   // (made by an earlier run: SpringBoard keeps the Dock when jinsb is closed)
+  control = c; if (!before) ctx.call("setFloatingDockController:", c); const mine = !!before && (old.isHidden() || Number(old.alpha()) < 0.01);   // (made by an earlier run: SpringBoard keeps the Dock when jinsb is closed)
   state = { controller: c, ctx, old, had: had && !mine, before: mine ? null : before, library: attempt("App Library", () => library(home, s, ctx), false) };
-  old.call("setHidden:", true); const w = get(c, "floatingDockWindow"); if (w) { w.call("setHidden:", false); }
+  hideStock(old, true); const w = get(c, "floatingDockWindow"); if (w) { w.call("setHidden:", false); }
   options(); old.setNeedsLayout(); const now = state; for (const t of [1, 3]) after(t, () => attempt("layout", () => { if (state === now) { options(); shown(t); } })); say("on, App Library", state.library, "recents", set.recent); return true;
 }
 // Made while the home screen is already in view, the Dock can stay below the edge: it is asked to come up, and if it has no view the old one returns.
@@ -71,9 +72,17 @@ function shown(t) {
   const up2 = "presentFloatingDockIfDismissedAnimated:completionHandler:"; if (up === false && atHome() && can(c, up2)) { c.call(up2, true, null); say("asked it to come up"); }
 }
 function atHome() { const app = cls("UIApplication").sharedApplication(); return !get(app, "_accessibilityFrontMostApplication"); }
+// ApexT: the iPhone Dock stays in place under the floating one. Hidden (Lumid's way), a folder that sits in the Dock comes back
+// from an app at the wrong place (only Dock folders shift, user test 0.4; their icon views are in this hidden Dock, probe 0.5).
+// Invisible instead (alpha 0: still laid out, still not touchable) is the experiment.
+function hideStock(old, hide) {
+  if (hide && set.alphaHide) { old.call("setHidden:", false); old.call("setAlpha:", 0); say("iPhone Dock: invisible (alpha 0)"); }
+  else if (hide) { old.call("setAlpha:", 1); old.call("setHidden:", true); say("iPhone Dock: hidden"); }
+  else { old.call("setAlpha:", 1); old.call("setHidden:", false); }
+}
 function restore() {
   if (!state) return; const s = state; state = null; tries = 0;
-  attempt("old dock", () => { s.ctx.call("setFloatingDockController:", s.before); s.old.call("setHidden:", false); s.old.setNeedsLayout(); }); attempt("window", () => { const w = get(s.controller, "floatingDockWindow"); if (w) w.call("setHidden:", true); });
+  attempt("old dock", () => { s.ctx.call("setFloatingDockController:", s.before); hideStock(s.old, false); s.old.setNeedsLayout(); }); attempt("window", () => { const w = get(s.controller, "floatingDockWindow"); if (w) w.call("setHidden:", true); });
   attempt("defaults", () => { if (!s.had) defaults().call("setBool:forKey:", false, KEY); }); attempt("gate", () => gate(false)); say("off");
 }
 function boot() {
@@ -201,7 +210,10 @@ function dockProbe() {
   const dock = state && dockOf(state.controller);
   let fl = null;
   for (const sel of ["userIconListView", "dockListView", "iconListView"]) { fl = get(dock, sel); if (fl) { say("dock probe: floating Dock list via", sel, String(fl.class()), "@" + rect(fl)); break; } }
-  if (!fl) say("dock probe: no floating Dock list found");
+  if (!fl) {
+    say("dock probe: no floating Dock list found; list-view methods of", dock ? String(dock.class()) : "no Dock controller", ":");
+    if (dock) attempt("list methods", () => { for (const x of String(dock.class()._shortMethodDescription()).split("\n").filter(x => /listview|iconlist/i.test(x)).slice(0, 25)) say("dock probe:   ", x.trim().slice(0, 150)); });
+  }
   for (const v of iconViewsIn(fl)) say("dock probe:  floating", describe(v));
   for (const [n, o] of [["SBHIconManager", m], ["SBIconController", icons]]) say("dock probe:", n, "has", ICONVIEW_SELS.filter(x => can(o, x)).join(", ") || "none of the icon-view lookups");
 }

@@ -1,7 +1,7 @@
 {
   "id": "com.apext.ipaddockplus",
   "name": "iPad Dock Plus",
-  "version": "0.5",
+  "version": "0.6",
   "author": "Lumid (after Larp), modified by ApexT",
   "section": "SpringBoard",
   "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library button, plus removing the App Library page and a probe for the folder in the Dock that shifts after an app closes. AGPL-3.0, after Lumid's iPad Dock 0.3. For iOS 27.",
@@ -27,6 +27,12 @@
     {
       "key": "hidePage",
       "title": "Remove the App Library page (experimental)",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "alphaHide",
+      "title": "Fix (experimental): make the iPhone Dock invisible instead of hidden (Dock folder shift)",
       "kind": "switch",
       "default": true
     },
