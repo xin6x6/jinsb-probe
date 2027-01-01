@@ -25,12 +25,12 @@
   {
    "id": "com.apext.homerotate",
    "name": "Home Rotate (experimental)",
-   "version": "0.6",
+   "version": "0.7",
    "author": "ApexT",
-   "description": "整页横屏实验版。仅重排桌面页和 Dock，适配独立文件夹。共享状态栏仍遵循系统方向。",
+   "description": "整页横屏实验版。翻页时预留图标位置，调整文件夹标题空间，从 App 返回桌面时保留最近的有效方向。共享状态栏使用系统方向。",
    "section": "Experiments",
-   "file": "packages/com.apext.homerotate-0.6.json",
-   "sha256": "b9c3310641548a698614a1604cfbcac5ef8f9eb79c9e64a8ce840e2eebdebe83"
+   "file": "packages/com.apext.homerotate-0.7.json",
+   "sha256": "f52d6913cfa616dac7a68165d7bcb01a47f3334d1d83ff8b0f52592792147b4a"
   },
   {
    "id": "com.apext.ipaddock",

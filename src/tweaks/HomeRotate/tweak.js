@@ -11,6 +11,8 @@ let pending = 0;
 let pendingLists = [];
 let queued = false;
 let inApp = false;
+let lastDirection = 0;
+let folderQueued = false;
 
 function matches(a, b) {
   return a && a.length === b.length && b.every((v, i) => Math.abs(a[i] - v) < 0.001);
@@ -65,6 +67,25 @@ function pack(items, columns) {
   return rows;
 }
 
+// Page views are recycled during swipes. Reserve the model's slots even
+// while some views are offscreen, so their neighbours keep the same rank.
+function orderedSlots(list, items) {
+  try {
+    const icons = list.model().icons();
+    if (!Array.isArray(icons) || icons.length < items.length || icons.length > 24) return items;
+    const slots = icons.map(() => ({w: 1, h: 1}));
+    for (const item of items) {
+      const icon = item.view.icon();
+      const index = icons.findIndex(candidate => candidate && candidate.isEqual_(icon));
+      if (index < 0 || slots[index].view) return items;
+      slots[index] = item;
+    }
+    return slots;
+  } catch (error) {
+    return items;
+  }
+}
+
 function placeList(list, dock, undo) {
   const bounds = list.bounds();
   const columns = dock ? 1 : 6;
@@ -79,7 +100,7 @@ function placeList(list, dock, undo) {
   }
   if (!items.length) return;
   items.sort((a, b) => a.center[1] - b.center[1] || a.center[0] - b.center[0]);
-  const rows = Math.max(4, pack(items, columns));
+  const rows = Math.max(4, pack(orderedSlots(list, items), columns));
   const inset = dock ? 12 : 48;
   const width = (bounds[2] - 2 * inset) / columns;
   const height = (bounds[3] - (dock ? 32 : 86)) / rows;
@@ -120,7 +141,11 @@ function homeList(list, root) {
 function updateFolder() {
   const {root, direction, folder} = session;
   if (session.openFolder) {
-    if (session.openFolder.window() && !session.openFolder.isHidden()) return;
+    const current = session.openFolder;
+    if (current.window() && !current.isHidden()) {
+      if (matches(current.transform(), identity)) current.setTransform_(session.folderFit);
+      return;
+    }
     restoreActions(folder);
     session.openFolder = null;
   }
@@ -131,10 +156,11 @@ function updateFolder() {
     if (!/FloatyFolder|FloatingFolder|^SBFolderView$/.test(String(view.class()))) continue;
     const bounds = view.bounds();
     const size = root.bounds();
-    const scale = Math.min(1, (size[3] - 24) / bounds[2], (size[2] - 24) / bounds[3]);
+    const scale = Math.min(0.78, (size[3] - 56) / bounds[2], (size[2] - 48) / bounds[3]);
     if (!(scale > 0)) continue;
     const fit = turns[direction].map(n => n * scale);
     session.openFolder = view;
+    session.folderFit = fit;
     folder.push(() => {
       if (matches(view.transform(), fit)) view.setTransform_(identity);
     });
@@ -158,7 +184,7 @@ function layoutPages() {
     restoreActions(page.undo);
     const dock = list.isKindOfClass_(cls("SBDockIconListView"));
     placeList(list, dock, page.undo);
-    log("HomeRotate 0.6", dock ? "dock" : "page", page.undo.length, JSON.stringify(list.bounds()));
+    log("HomeRotate 0.7", dock ? "dock" : "page", page.undo.length, JSON.stringify(list.bounds()));
   }
 }
 
@@ -229,8 +255,12 @@ function update() {
   try {
     const raw = Number(device.orientation());
     const active = session ? session.direction : 0;
-    const next = raw === 0 || raw === 5 || raw === 6 ? active : (turns[raw] ? raw : 0);
+    // Face-up and unknown readings are common during app transitions.
+    if (raw === 1 || raw === 2) lastDirection = 0;
+    if (turns[raw]) lastDirection = raw;
+    const next = lastDirection;
     if (inApp || !next || lock.isUILocked() || manager.isEditing()) {
+      if (session) log("HomeRotate leave", raw, "app", inApp, "lock", lock.isUILocked(), "edit", manager.isEditing());
       pending = 0;
       restore();
       return;
@@ -248,7 +278,7 @@ function update() {
       catch (error) { log("HomeRotate folder unavailable", String(error)); }
     }
   } catch (error) {
-    log("HomeRotate 0.6 stopped", String(error));
+    log("HomeRotate 0.7 stopped", String(error));
     enable(false);
   }
 }
@@ -261,24 +291,29 @@ function enable(on) {
     device.endGeneratingDeviceOrientationNotifications();
   }
   pending = 0;
+  lastDirection = 0;
   if (!on) return;
   if (app.call("respondsToSelector:", "_accessibilityFrontMostApplication")) {
     inApp = !!app.call("_accessibilityFrontMostApplication");
   }
   device.beginGeneratingDeviceOrientationNotifications();
-  stop = every(0.35, update);
+  stop = every(0.2, update);
 }
 
 hook("SpringBoard", "frontDisplayDidChange:", (self, orig, display) => {
   try {
-    inApp = !!display && !!display.call("respondsToSelector:", "bundleIdentifier");
+    const bundle = display && display.call("respondsToSelector:", "bundleIdentifier")
+      ? display.bundleIdentifier() : null;
+    inApp = !!bundle && String(bundle) !== "com.apple.springboard";
   } catch (error) {
     inApp = true;
     log("HomeRotate foreground", String(error));
   }
   if (inApp) restore();
-  pending = 0;
+  pending = inApp ? 0 : lastDirection;
   orig();
+  log("HomeRotate foreground app", inApp, "last direction", lastDirection);
+  if (!inApp && stop) after(0.05, () => { if (stop && !inApp) update(); });
 });
 function schedulePage(self) {
   if (!session || !session.ready) return;
@@ -302,6 +337,20 @@ for (const selector of ["didAddIconView:", "layoutIconsNow"]) {
   hook("SBIconListView", selector, (self, orig) => {
     orig();
     schedulePage(self);
+  });
+}
+// Catch the presentation before the next orientation poll.
+if (cls("SBFloatyFolderView")) {
+  hook("SBFloatyFolderView", "didMoveToWindow", (self, orig) => {
+    orig();
+    if (!session || folderQueued) return;
+    folderQueued = true;
+    after(0.01, () => {
+      folderQueued = false;
+      if (!session || inApp) return;
+      try { updateFolder(); }
+      catch (error) { log("HomeRotate folder presentation", String(error)); }
+    });
   });
 }
 onSwitch(enable);

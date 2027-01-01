@@ -1,8 +1,8 @@
 {
   "id": "com.apext.homerotate",
   "name": "Home Rotate (experimental)",
-  "version": "0.6",
+  "version": "0.7",
   "author": "ApexT",
   "section": "Experiments",
-  "description": "整页横屏实验版。仅重排桌面页和 Dock，适配独立文件夹。共享状态栏仍遵循系统方向。"
+  "description": "整页横屏实验版。翻页时预留图标位置，调整文件夹标题空间，从 App 返回桌面时保留最近的有效方向。共享状态栏使用系统方向。"
 }
