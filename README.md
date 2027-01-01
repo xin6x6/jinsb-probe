@@ -2,8 +2,8 @@
 
 Source URL: https://xin6x6.github.io/jinsb-probe/repo.json
 
-Home Rotate 0.4 实验版会随手机方向旋转桌面和 Dock 的方形图标。请关闭 Dock Edge。竖起手机、进入编辑模式或关闭插件时恢复图标。若之前使用 0.2，请先关闭旧版并重启 SpringBoard。
+Home Rotate 0.5 实验版通过桌面根视图旋转翻页容器和内嵌搜索控件，按六列排列图标和组件，Dock 放在右侧。仅调整桌面窗口独有的状态栏。系统共享状态栏、独立搜索窗口和 App 保留系统方向策略。真机布局、手势和切换效果待验证。
 
-横放时 Dock 随握持方向位于一侧。图标保留原有位置，状态栏、搜索、长方形组件和翻页手势仍使用竖屏布局。插件读取设备物理方向，可能在系统竖屏锁定时生效。
+从 0.4 更新时先竖起手机，关闭 Home Rotate 和 Dock Edge，重启 SpringBoard 清除旧版图标变换后再加载 0.5。异常时关闭插件并重启 SpringBoard。请记录 HomeRotate 日志及左右横放、翻页、打开 App 时的截图。
 
 Build: `python3 tools/make_source.py src -o docs` (GitHub Pages serves `docs/`).

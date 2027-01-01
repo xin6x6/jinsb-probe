@@ -1,117 +1,223 @@
-// Rotate the contents of square slots. Keep the window, list geometry and
-// SpringBoard's app transition policies under system control.
+// All rotations are absolute and scoped to the Home Screen hierarchy.
 const device = cls("UIDevice").currentDevice();
+const app = cls("UIApplication").sharedApplication();
+const manager = cls("SBIconController").sharedInstance().iconManager();
+const lock = cls("SBLockScreenManager").sharedInstance();
 const identity = [1, 0, 0, 1, 0, 0];
 const turns = {3: [0, 1, -1, 0, 0, 0], 4: [0, -1, 1, 0, 0, 0]};
-const listType = cls("SBIconListView");
-const dockType = cls("SBDockIconListView");
-let changed = [];
-let direction = 0;
-let dirty = true;
+let session = null;
 let stop = null;
-let observing = false;
+let pending = 0;
+let dirty = false;
+let inApp = false;
 
-function equalMatrix(value, expected) {
-  return value && value.length === 6 &&
-    expected.every((n, i) => Math.abs(value[i] - n) < 0.00001);
+function matches(a, b) {
+  return a && a.length === b.length && b.every((v, i) => Math.abs(a[i] - v) < 0.001);
+}
+
+function restoreActions(actions) {
+  while (actions.length) {
+    try { actions.pop()(); }
+    catch (error) { log("HomeRotate restore", String(error)); }
+  }
 }
 
 function restore() {
-  for (const entry of changed) {
-    try {
-      // Leave an in-progress launch, drag or other tweak's transform alone.
-      if (equalMatrix(entry.icon.transform(), entry.turn)) {
-        entry.icon.setTransform_(identity);
-      }
-    } catch (error) {
-      log("HomeRotate restore", String(error));
-    }
-  }
-  changed = [];
-  direction = 0;
+  const old = session;
+  session = null;
+  if (!old) return;
+  restoreActions(old.items);
+  restoreActions(old.undo);
+  log("HomeRotate portrait");
 }
 
-function rotateIcons(next, root) {
-  restore();
-  const rotation = turns[next];
-  if (!rotation) return;
-  let dockCount = 0;
-  let skipped = 0;
-  for (const icon of views("SBIconView")) {
-    const list = icon.superview();
-    if (!list || !list.isKindOfClass_(listType)) continue;
-    const dock = list.isKindOfClass_(dockType);
-    if (!dock && !list.isDescendantOfView_(root)) continue;
-    const bounds = icon.bounds();
-    // A rectangular widget would spill into its neighbours after a quarter turn.
-    const scale = Math.min(bounds[2], bounds[3]) / Math.max(bounds[2], bounds[3]);
-    if (!Number.isFinite(scale) || scale < 0.72 ||
-        !equalMatrix(icon.transform(), identity)) {
-      skipped++;
-      continue;
+function relayout(root, edge) {
+  root.setDockEdge_(edge);
+  root.updateDockViewOrientation();
+  root.setNeedsLayout();
+  root.layoutIfNeeded();
+}
+
+// Pack large widgets first. A page with fragmentation can use extra rows.
+// The icon model, ordering on disk and widget sizes stay under system control.
+function pack(items, columns) {
+  const taken = new Set();
+  let rows = 0;
+  const order = items.slice().sort((a, b) => b.w * b.h - a.w * a.h);
+  for (const item of order) {
+    for (let start = 0; ; start++) {
+      if (start % columns + item.w > columns) continue;
+      const slots = [];
+      for (let y = 0; y < item.h; y++) {
+        for (let x = 0; x < item.w; x++) slots.push(start + x + y * columns);
+      }
+      if (slots.some(slot => taken.has(slot))) continue;
+      slots.forEach(slot => taken.add(slot));
+      item.x = start % columns;
+      item.y = Math.floor(start / columns);
+      rows = Math.max(rows, item.y + item.h);
+      break;
     }
-    // Fit labels within the original slot without changing its center.
-    const turn = rotation.map(value => value * scale);
-    icon.setTransform_(turn);
-    changed.push({icon, turn});
-    if (dock) dockCount++;
   }
-  direction = next;
-  log("HomeRotate 0.4 direction", next, "icons", changed.length - dockCount,
-      "dock", dockCount, "skipped", skipped);
+  return rows;
+}
+
+function placeList(list, dock) {
+  const bounds = list.bounds();
+  const columns = dock ? 1 : 6;
+  const items = [];
+  for (const view of list.subviews()) {
+    if (!view.isKindOfClass_(cls("SBIconView"))) continue;
+    const size = view.bounds();
+    if (!(size[2] > 0 && size[3] > 0)) continue;
+    const w = dock ? 1 : Math.min(columns, Math.max(1, Math.round(size[2] / 90)));
+    const h = dock ? 1 : Math.min(6, Math.max(1, Math.round(size[3] / 100)));
+    items.push({view, size, w, h, center: view.center()});
+  }
+  if (!items.length) return;
+  items.sort((a, b) => a.center[1] - b.center[1] || a.center[0] - b.center[0]);
+  const rows = Math.max(4, pack(items, columns));
+  const inset = dock ? 12 : 38;
+  const width = (bounds[2] - 2 * inset) / columns;
+  const height = (bounds[3] - (dock ? 32 : 86)) / rows;
+  if (!(width > 0 && height > 0)) return;
+  for (const item of items) {
+    const {view, size, center, x, y, w, h} = item;
+    if (!matches(view.transform(), identity)) continue;
+    const scale = Math.min(1, (width * w - 6) / size[2], (height * h - 4) / size[3]);
+    if (scale <= 0) throw Error("Invalid slot");
+    const dx = inset + (x + w / 2) * width - center[0];
+    const dy = (dock ? 16 : 36) + (y + h / 2) * height - center[1];
+    // Translation and uniform fit only. Rotation belongs to the root.
+    const fit = [scale, 0, 0, scale, dx, dy];
+    session.items.push(() => {
+      if (matches(view.transform(), fit)) view.setTransform_(identity);
+    });
+    view.setTransform_(fit);
+  }
+}
+
+function layoutPages() {
+  const {root, items} = session;
+  restoreActions(items);
+  for (const list of views("SBIconListView")) {
+    if (!list.isDescendantOfView_(root)) continue;
+    const dock = list.isKindOfClass_(cls("SBDockIconListView"));
+    if (!dock && Number(list.iconColumnsForCurrentOrientation()) !== 4) continue;
+    placeList(list, dock);
+  }
+  dirty = false;
+  log("HomeRotate 0.5 fitted", items.length, "root", JSON.stringify(root.bounds()));
+}
+
+function statusBar(root, turn, width, height) {
+  // A shared status window may also draw over apps. Only move a bar owned
+  // by the home window. A bar inside the root already inherits its turn.
+  for (const bar of views("STUIStatusBar")) {
+    if (!bar.isDescendantOfView_(root.window()) || bar.isDescendantOfView_(root)) continue;
+    if (!matches(bar.transform(), identity)) continue;
+    const bounds = bar.bounds();
+    const center = bar.center();
+    const parent = bar.superview();
+    if (!parent || parent.bounds()[3] < height - 1) continue;
+    session.undo.push(() => {
+      bar.setTransform_(identity);
+      bar.setBounds_(bounds);
+      bar.setCenter_(center);
+    });
+    bar.setBounds_([0, 0, height - 96, bounds[3]]);
+    bar.setCenter_([turn[1] > 0 ? width - 18 : 18, height / 2]);
+    bar.setTransform_(turn);
+    log("HomeRotate home status bar");
+    return;
+  }
+  log("HomeRotate no separate home-owned status bar");
+}
+
+function landscape(direction) {
+  const root = manager.rootFolderController().rootFolderView();
+  if (!root || !root.window() || !matches(root.transform(), identity)) return;
+  const bounds = root.bounds();
+  const width = bounds[2], height = bounds[3];
+  if (!(height > width && width > 300)) return;
+  const edge = Number(root.dockEdge());
+  const turn = turns[direction];
+  session = {root, direction, items: [], undo: []};
+  session.undo.push(() => {
+    root.setTransform_(identity);
+    root.setBounds_(bounds);
+    relayout(root, edge);
+  });
+  root.setBounds_([0, 0, height, width]);
+  root.setTransform_(turn);
+  relayout(root, 8);
+  layoutPages();
+  try {
+    statusBar(root, turn, width, height);
+  } catch (error) {
+    log("HomeRotate status bar", String(error));
+  }
+  for (const name of ["SBHPageControl", "SBIconListPageControl", "SBHSearchPillView"]) {
+    if (!cls(name)) continue;
+    for (const control of views(name)) {
+      log("HomeRotate control", name, "inside root", control.isDescendantOfView_(root),
+          JSON.stringify(control.frame()));
+    }
+  }
 }
 
 function update() {
   try {
     const raw = Number(device.orientation());
-    // Retain the last stable direction while the phone lies flat.
-    let next = raw === 1 || raw === 2 ? 0 : (turns[raw] ? raw : direction);
-    if (next && cls("SBIconController").sharedInstance().iconManager().isEditing()) next = 0;
-    if (next === direction && !dirty) return;
-    dirty = false;
-    if (!next) {
+    const active = session ? session.direction : 0;
+    const next = raw === 0 || raw === 5 || raw === 6 ? active : (turns[raw] ? raw : 0);
+    if (inApp || !next || lock.isUILocked() || manager.isEditing()) {
+      pending = 0;
       restore();
       return;
     }
-    const root = views("SBRootFolderView")[0];
-    if (!root || !root.window()) {
+    if (active !== next) {
+      if (pending !== next) {
+        pending = next;
+        return;
+      }
       restore();
-      return;
-    }
-    const bounds = root.bounds();
-    if (bounds[2] >= bounds[3]) {
-      restore();
-      return;
-    }
-    rotateIcons(next, root);
+      landscape(next);
+    } else if (dirty) layoutPages();
   } catch (error) {
-    log("HomeRotate stopped", String(error));
+    log("HomeRotate 0.5 stopped", String(error));
     enable(false);
   }
 }
 
 function enable(on) {
-  if (stop) stop();
-  stop = null;
-  restore();
-  if (observing) {
+  if (stop) {
+    stop();
+    stop = null;
+    restore();
     device.endGeneratingDeviceOrientationNotifications();
-    observing = false;
   }
+  pending = 0;
   if (!on) return;
+  if (app.call("respondsToSelector:", "_accessibilityFrontMostApplication")) {
+    inApp = !!app.call("_accessibilityFrontMostApplication");
+  }
   device.beginGeneratingDeviceOrientationNotifications();
-  observing = true;
-  dirty = true;
-  stop = every(0.4, update);
-  update();
+  stop = every(0.35, update);
 }
 
-// Coalesce new icons and page changes outside the layout call.
-hook("SBIconListView", "didAddIconView:", (self, orig) => {
+hook("SpringBoard", "frontDisplayDidChange:", (self, orig, display) => {
+  try {
+    inApp = !!display && !!display.call("respondsToSelector:", "bundleIdentifier");
+  } catch (error) {
+    inApp = true;
+    log("HomeRotate foreground", String(error));
+  }
+  if (inApp) restore();
+  pending = 0;
   orig();
-  dirty = true;
 });
-hook("SpringBoard", "frontDisplayDidChange:", (self, orig) => {
+hook("SBIconListView", "didAddIconView:", (self, orig) => {
   orig();
   dirty = true;
 });

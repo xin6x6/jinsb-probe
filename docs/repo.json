@@ -25,12 +25,12 @@
   {
    "id": "com.apext.homerotate",
    "name": "Home Rotate (experimental)",
-   "version": "0.4",
+   "version": "0.5",
    "author": "ApexT",
-   "description": "横放时旋转桌面和 Dock 的方形图标。保持系统窗口方向。请关闭 Dock Edge。状态栏、搜索和长方形组件保留原方向。",
+   "description": "整页横屏实验版。更新前关闭 0.4 和 Dock Edge，重启 SpringBoard 后再开启。桌面独立状态栏才会调整，真机适配中。",
    "section": "Experiments",
-   "file": "packages/com.apext.homerotate-0.4.json",
-   "sha256": "bb17dc050802de827ad1a90889b7020bab792db52528ea67acec3dd9279b3103"
+   "file": "packages/com.apext.homerotate-0.5.json",
+   "sha256": "4f401a11432666fd0fb66b340a54a849c7b8eb088b2bd4dfa807a9ff8a25b657"
   }
  ]
 }
