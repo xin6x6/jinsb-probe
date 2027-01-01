@@ -1,7 +1,7 @@
 {
   "id": "com.apext.stage",
   "name": "Stage",
-  "version": "0.3",
+  "version": "0.4",
   "author": "ApexT",
   "section": "SpringBoard",
   "description": "Stage Manager look for app windows: no title bar, traffic lights, large continuous corners, a corner resize arc, and a Dock of app icons you can drag to any edge; tap an icon to bring its window to the front. Uses jinsb's built-in MilkyWay only to host the windows: none of its own interface shows. For iOS 27.",
@@ -29,6 +29,12 @@
       "max": 56,
       "step": 2,
       "default": 44
+    },
+    {
+      "key": "probe",
+      "title": "Look for iOS's own Stage Manager (writes a list to the log, changes nothing)",
+      "kind": "switch",
+      "default": true
     },
     {
       "kind": "note",

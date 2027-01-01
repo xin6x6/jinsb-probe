@@ -14,7 +14,7 @@ function readSettings() { set = { radius: num("radius", 26), dock: flag("dock", 
 
 // MilkyWay's theme object cannot be reached from a script here (cls("MWThemeManager") is null in SpringBoard although
 // MWWindowView is there; seen 2027-01-01 18:14), so each window is restyled directly instead.
-const BAR = 32, DOT = 13;
+const BAR = 40, DOT = 14, HIT = 28;      // lights: 14 pt dots centred at y 20, each in a 28 pt touch area
 const RED = () => color(1.0, 0.373, 0.341, 1), YELLOW = () => color(0.996, 0.737, 0.18, 1), GREEN = () => color(0.157, 0.784, 0.251, 1);
 
 // ---- hooks: minimize -> hide into the Dock, and the route for this script's own gestures. A gesture made here has itself as
@@ -54,13 +54,13 @@ function corners(w, r) {
 }
 // Apple's resize arc: a short curved line on the bottom-right corner. MilkyWay's own resize view (with its pan gesture) sits
 // under it in a clipping box; MilkyWay re-centres that view in its parent at each layout, which keeps it inside the box.
-const HS = 40;
+const HS = 60;
 function makeArc(w) {
-  const r = set.radius, inset = 5, d = 2 * r;
+  const r = set.radius, inset = 4, d = 2 * r;
   const box = cls("UIView").alloc().initWithFrame_([0, 0, HS, HS]);
   box.setClipsToBounds_(1); box.setAutoresizingMask_(1 | 8);
   const sc = w.sizeChanger();
-  if (sc) { sc.setBackgroundColor_(color(0, 0, 0, 0)); sc.setHidden_(0); box.addSubview_(sc); sc.setFrame_([8, 8, 30, 30]); }
+  if (sc) { sc.setBackgroundColor_(color(0, 0, 0, 0)); sc.setHidden_(0); box.addSubview_(sc); sc.setFrame_([HS - 56, BAR / 2 - 28, 56, 56]); }
   const arc = cls("UIView").alloc().initWithFrame_([HS - inset - d, HS - inset - d, d, d]);
   arc.setUserInteractionEnabled_(0);
   const l = arc.layer(); l.setCornerRadius_(r - inset); if (can(l, "setCornerCurve:")) l.setCornerCurve_("continuous");
@@ -80,8 +80,15 @@ function style(w, st) {
   const bar = w.titleBar(); if (bar) { bar.setBackgroundColor_(color(0, 0, 0, 0)); bar.setAutoresizingMask_(2); }
   const label = w.titleLabel(); if (label) label.setHidden_(1);
   const y = (BAR - DOT) / 2, cols = [RED(), YELLOW(), GREEN()];
+  // MilkyWay's buttons become clear 28 pt touch areas with the coloured dot drawn inside them; MilkyWay keeps them centred
+  // vertically in the 40 pt strip, which puts the dots well inside the window's rounded corner
   [w.closeButton(), w.minButton(), w.maxButton()].forEach((b, i) => { if (!b) return;
-    b.setAutoresizingMask_(4); b.setFrame_([14 + i * 21, y, DOT, DOT]); b.setBackgroundColor_(cols[i]); b.layer().setCornerRadius_(DOT / 2); });
+    b.setAutoresizingMask_(4); b.setFrame_([12 + i * 24, (BAR - HIT) / 2, HIT, HIT]);
+    b.setBackgroundColor_(color(0, 0, 0, 0)); b.layer().setCornerRadius_(0);
+    const dot = cls("UIView").alloc().initWithFrame_([(HIT - DOT) / 2, (HIT - DOT) / 2, DOT, DOT]);
+    dot.setUserInteractionEnabled_(0); dot.setBackgroundColor_(cols[i]); dot.layer().setCornerRadius_(DOT / 2);
+    dot.layer().setBorderWidth_(0.5); dot.layer().setBorderColor_(color(0, 0, 0, 0.12).CGColor());
+    b.addSubview_(dot); (st.dots = st.dots || []).push(dot); });
   const tc = topConstraint(w); if (tc) { st.top = Number(tc.constant()); tc.setConstant_(0); }
   st.arc = makeArc(w); w.addSubview_(st.arc);
   place(w, st);
@@ -92,6 +99,9 @@ function unstyle(w, st) {
   const sc = w.sizeChanger(), bar = w.titleBar();
   if (sc && bar) { bar.addSubview_(sc); sc.setFrame_([bar.bounds()[2] - 24, 0, 24, 24]); sc.setAutoresizingMask_(1); sc.setBackgroundColor_(color(0.5, 0.5, 0.5, 0.25)); }
   if (st.arc) { st.arc.removeFromSuperview(); st.arc = null; }
+  for (const dv of st.dots || []) dv.removeFromSuperview(); st.dots = [];
+  const mw = [color(1.0, 0.38, 0.38, 1), color(1.0, 0.91, 0.38, 1), color(0.38, 1.0, 0.38, 1)];      // MilkyWay's own look
+  [w.closeButton(), w.minButton(), w.maxButton()].forEach((b, i) => { if (b) { b.setFrame_([4 + 24 * i, 4, 16, 16]); b.setBackgroundColor_(mw[i]); b.layer().setCornerRadius_(8); } });
   const label = w.titleLabel(); if (label) label.setHidden_(0);
   if (bar) bar.setBackgroundColor_(color(0.91, 0.91, 0.91, 1));
   if (w.isHidden()) w.setHidden_(0);
@@ -109,7 +119,7 @@ function iconImage(bid) {
   if (can(I, "_applicationIconImageForBundleIdentifier:format:scale:")) return I.call("_applicationIconImageForBundleIdentifier:format:scale:", bid, 2, sc);
   return null;
 }
-function buildDock(host, bids) {
+function buildDock(host, bids, shown) {
   if (dock) { dock.removeFromSuperview(); dock = null; }
   for (const k of Object.keys(mine)) delete mine[k];
   if (!bids.length || !set.dock) return;
@@ -131,6 +141,10 @@ function buildDock(host, bids) {
     iv.setUserInteractionEnabled_(1);
     const tap = gesture("UITapGestureRecognizer", { kind: "icon", bid }); if (tap) iv.addGestureRecognizer_(tap);
     dock.addSubview_(iv); iconsByBid[bid] = iv;
+    if (shown[bid]) {
+      const dv = cls("UIView").alloc().initWithFrame_(vertical ? [pad + s + 2, o + s / 2 - 2, 4, 4] : [o + s / 2 - 2, pad + s + 2, 4, 4]);
+      dv.setUserInteractionEnabled_(0); dv.setBackgroundColor_(color(1, 1, 1, 0.85)); dv.layer().setCornerRadius_(2); dock.addSubview_(dv);
+    }
   });
   host.addSubview_(dock);
   snap(host);
@@ -161,15 +175,16 @@ function dockPan(g) {
 
 // ---- every half second: style new windows, keep the strip and arc in place, keep the Dock in step with the windows
 function refresh(force) {
-  const list = windows(), bids = [];
+  const list = windows(), bids = [], shown = {};
   let host = null;
   for (const w of list) {
     const bid = String(w.bundleIdentifier()); if (bids.indexOf(bid) < 0) bids.push(bid);
+    if (!w.isHidden()) shown[bid] = true;
     if (!host) host = w.superview();
   }
-  const key = bids.join(",") + "|" + edge + "|" + set.icon + "|" + set.dock;
+  const key = bids.map(b => b + (shown[b] ? "+" : "-")).join(",") + "|" + edge + "|" + set.icon + "|" + set.dock;
   if (!on || !host) { if (dock) { dock.removeFromSuperview(); dock = null; dockKey = ""; } return; }
-  if (force || key !== dockKey || !dock || !dock.superview()) { dockKey = key; buildDock(host, bids); }
+  if (force || key !== dockKey || !dock || !dock.superview()) { dockKey = key; buildDock(host, bids, shown); }
   else host.bringSubviewToFront_(dock);
 }
 function tick() {
@@ -185,6 +200,27 @@ function tick() {
   for (const k of Object.keys(state)) if (!seen[k]) delete state[k];
   attempt("dock", () => refresh(false));
 }
+
+// ---- iOS's own Stage Manager (iPad "Chamois"): read only. Which of its classes SpringBoard has on this iPhone, and the
+// settings methods that name it. If they are all there, a later version can try to switch it on instead of MilkyWay.
+const SM_CLASSES = ["SBChamoisSettings", "SBSwitcherChamoisSettings", "SBChamoisWindowingUIController", "SBWindowingModeSettings",
+  "SBMedusaSettings", "SBAppSwitcherSettings", "SBSwitcherSettings", "SBFloatingDockController", "SBMainSwitcherViewController",
+  "SBSwitcherController", "SBChamoisSwitcherModifier", "SBChamoisRootModifier", "SBStageManagerSettings", "SBWindowingSettings",
+  "SBDisplayItemLayoutAttributes", "SBStripViewController", "SBChamoisStripViewController", "SBChamoisResizeGrabberView",
+  "SBSceneResizeGrabberView", "SBWindowControlsView", "SBAppWindowControlsView", "SBSystemApertureController"];
+const SM_RE = /chamois|windowing|stagemanager|stage manager|enhancedmultitask|strip|resizegrabber|windowcontrol/i;
+let smDone = false;
+function smProbe() {
+  if (smDone || !flag("probe", true)) return; smDone = true;
+  const found = SM_CLASSES.filter(n => !!cls(n)), missing = SM_CLASSES.filter(n => !cls(n));
+  say("stage manager probe: has", found.join(", ") || "none");
+  say("stage manager probe: missing", missing.join(", ") || "none");
+  for (const n of found) attempt("sm " + n, () => {
+    const lines = String(cls(n)._shortMethodDescription()).split("\n").map(x => x.trim()).filter(x => SM_RE.test(x)).slice(0, 30);
+    for (const x of lines) say("stage manager probe:", n, x.slice(0, 170));
+  });
+}
+
 let warned = false;
 function check() {
   if (cls("MWWindowView")) { warned = false; return; }
@@ -197,6 +233,7 @@ function restyleAll() {
 readSettings();
 edge = ["left", "right", "top", "bottom"].indexOf(String(pref("dockEdge"))) >= 0 ? String(pref("dockEdge")) : "left";
 check();
+after(2, () => attempt("sm probe", smProbe));
 every(0.5, () => attempt("tick", tick));
 every(5, check);
 onPrefs(() => {                 // the Dock's own edge is saved as a setting too: that alone needs no restyle
@@ -204,4 +241,4 @@ onPrefs(() => {                 // the Dock's own edge is saved as a setting too
   if (JSON.stringify(set) !== before) restyleAll();
 });
 onSwitch(v => { on = v; readSettings(); attempt("tick", tick); restyleAll(); });
-say("started 0.3");
+say("started 0.4");
