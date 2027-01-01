@@ -7,6 +7,7 @@ const say = (...a) => log("VPNDisplay:", ...a);
 const tryDo = (what, fn, d) => { try { return fn(); } catch (e) { say(what, "failed:", String(e)); return d; } };
 const responds = (o, s) => { try { return !!o && !!o.respondsToSelector_(s); } catch (_) { return false; } };
 const TAG = 26083201;
+const shownState = {};
 let on = true, probed = false, nameWay = null, lastTry = 0, lastName = null;
 
 function showName() { const v = pref("vpnName"); return v === null || v === undefined ? true : !!v; }
@@ -52,7 +53,7 @@ const WAYS = [
 function vpnName() {
   if (lastName && Date.now() - lastTry < 30000) return lastName;
   if (nameWay) { lastTry = Date.now(); const n = tryDo(nameWay[0], nameWay[1], null); if (n) { lastName = n; return n; } }
-  if (Date.now() - lastTry < 30000) return null; lastTry = Date.now();
+  if (Date.now() - lastTry < 5000) return null; lastTry = Date.now();
   for (const w of WAYS) { const n = tryDo(w[0], w[1], null); if (n) { if (nameWay !== w) say("name from", w[0] + ":", n); nameWay = w; lastName = n; return n; } }
   say("no name found yet"); return null;
 }
@@ -92,8 +93,8 @@ function refresh() {
   for (const bar of views("STUIStatusBar")) tryDo("bar", () => {
     if (!bar.window() || bar.isHidden()) return;
     const l0 = bar.viewWithTag_(TAG);
-    if (!vpnOn(bar)) { if (l0) l0.setHidden_(true); return; }
-    const t = timeView(bar); if (!t) { if (l0) l0.setHidden_(true); return; }
+    if (!vpnOn(bar)) { if (l0) l0.setHidden_(true); if (shownState[bar.hash()] !== "off") { shownState[bar.hash()] = "off"; say("status bar says no VPN"); } return; }
+    const t = timeView(bar); if (!t) { if (l0) l0.setHidden_(true); if (shownState[bar.hash()] !== "notime") { shownState[bar.hash()] = "notime"; say("no clock found in a status bar"); } return; }
     const r = t.convertRect_toView_(t.bounds(), bar), l = labelFor(bar), name = vpnName() || "VPN";
     l.setFont_(cls("UIFont").systemFontOfSize_weight_(fontSize(), 0.3));
     l.setTextColor_((responds(bar, "foregroundColor") ? bar.foregroundColor() : null) || cls("UIColor").labelColor());
@@ -101,6 +102,8 @@ function refresh() {
     const w = Math.max(r[2] + 24, 60), h = fontSize() + 3;
     l.setFrame_([r[0] + r[2] / 2 - w / 2, r[1] + r[3] - 1, w, h]);
     l.setHidden_(false);
+    const now = name + " @ " + l.frame().map(Math.round).join(",") + " window " + String(bar.window().class());
+    if (shownState[bar.hash()] !== now) { shownState[bar.hash()] = now; say("label:", now); }
   });
 }
 onSwitch(s => { on = s; refresh(); });
