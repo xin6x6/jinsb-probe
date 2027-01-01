@@ -45,12 +45,12 @@
   {
    "id": "com.apext.stage",
    "name": "Stage",
-   "version": "0.6",
+   "version": "0.7",
    "author": "ApexT",
    "description": "Stage Manager look for app windows: iPadOS 26 window controls (small lights that grow into a glass card when tapped), large continuous corners with a shadow, Apple's resize grabber outside the corner, green opens the app full screen, and a Dock of app icons you can drag to any edge. Uses jinsb's built-in MilkyWay only to host the windows. For iOS 27.",
    "section": "SpringBoard",
-   "file": "packages/com.apext.stage-0.6.json",
-   "sha256": "fe17514526a196f9dfebe7e29b47a6e884e7b5f46a8643c22d546d915c041f73"
+   "file": "packages/com.apext.stage-0.7.json",
+   "sha256": "016f5bdd5e609a47d31a11039b5f30ba89bb88ba61cfa641639722890f79cb74"
   },
   {
    "id": "com.apext.vpndisplay",

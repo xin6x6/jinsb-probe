@@ -293,30 +293,50 @@ function smProbe() {
 }
 
 
-// ---- EXPERIMENT: iOS's own windowing. Not MobileGestalt (the user found that changing it breaks a lot): two answers inside
-// SpringBoard only, both reversible and gone at the next respring. 0.5 found these on this iPhone:
-//   -[SBPlatformController isMedusaCapable]             whether the device can show apps side by side / in windows
-//   -[SBSwitcherController isChamoisMultitaskingEnabled] whether Stage Manager ("Chamois") is on
-let nativeGates = null;
+// ---- EXPERIMENT: iOS's own windowing. Not MobileGestalt (the user found that changing it breaks a lot): answers inside
+// SpringBoard only, reversible and gone at the next respring. 0.6 showed that isMedusaCapable YES alone changes nothing and that
+// medusaCapabilities stays 0. 0.7 also reports a chosen medusaCapabilities, and counts how often SpringBoard asks each question:
+// if it never asks after the start, the mode is decided when SpringBoard starts and cannot be switched on from a script.
+let nativeOn = false, nativeHooked = false, switcher = null;
+const asked = { medusa: 0, caps: 0, chamois: 0 };
+function capsValue() { const v = parseInt(String(pref("caps") || "7"), 10); return isFinite(v) ? v : 7; }
 function platformValues(tag) {
   attempt("platform values", () => {
     const P = cls("SBPlatformController"), pc = P && can(P, "sharedInstance") ? P.sharedInstance() : null;
     say(tag, "isMedusaCapable", pc ? pc.isMedusaCapable() : "?", "medusaCapabilities", pc ? pc.medusaCapabilities() : "?");
   });
 }
+function describeSwitcher(tag) {
+  if (!switcher) { say(tag, "SpringBoard has not asked the switcher yet"); return; }
+  attempt("switcher", () => {
+    say(tag, "switcher", String(switcher.class()), "chamois (real)", nativeOn ? "(forced)" : switcher.isChamoisMultitaskingEnabled());
+    if (can(switcher, "_windowingConfiguration")) say(tag, "windowing configuration:", String(switcher._windowingConfiguration()).slice(0, 600));
+  });
+}
+function hookNative() {
+  if (nativeHooked) return; nativeHooked = true;
+  if (cls("SBPlatformController")) {
+    attempt("hook medusa", () => hook("SBPlatformController", "isMedusaCapable", (self, orig) => { asked.medusa++; return nativeOn ? 1 : orig(); }));
+    attempt("hook caps", () => hook("SBPlatformController", "medusaCapabilities", (self, orig) => { asked.caps++; return nativeOn ? capsValue() : orig(); }));
+  }
+  if (cls("SBSwitcherController")) attempt("hook chamois", () => hook("SBSwitcherController", "isChamoisMultitaskingEnabled", (self, orig) => {
+    asked.chamois++;
+    if (!switcher) { switcher = self; after(0.1, () => describeSwitcher("first ask:")); }
+    return nativeOn ? 1 : orig();
+  }));
+}
+let askTimer = null;
 function nativeWindowing(want) {
-  if (want && !nativeGates) {
+  if (want === nativeOn) return;
+  if (want) {
     platformValues("native before:");
-    nativeGates = [];
-    for (const [c, sel] of [["SBPlatformController", "isMedusaCapable"], ["SBSwitcherController", "isChamoisMultitaskingEnabled"]]) {
-      if (cls(c) && cls(c).instancesRespondToSelector_(sel)) { const g = always(c, sel, 1); if (g) nativeGates.push(g); say("native:", c, sel, "-> YES"); }
-      else say("native: no", c, sel);
-    }
+    hookNative(); nativeOn = true;
     platformValues("native after:");
-    say("native: open an app from the home screen or the app switcher now and look for window controls and the strip");
-  } else if (!want && nativeGates) {
-    for (const g of nativeGates) g(false);
-    nativeGates = null;
+    say("native: on, medusaCapabilities reported as", capsValue(), "- open apps, use the app switcher, then export the log");
+    describeSwitcher("native:");
+    if (!askTimer) askTimer = every(5, () => { if (nativeOn) say("native: SpringBoard asked isMedusaCapable", asked.medusa, "medusaCapabilities", asked.caps, "isChamoisMultitaskingEnabled", asked.chamois, "times so far"); });
+  } else {
+    nativeOn = false;
     say("native: off again; respring if multitasking still looks wrong");
   }
 }
@@ -336,4 +356,4 @@ every(0.2, () => attempt("follow", follow));
 every(5, check);
 onPrefs(() => { attempt("native", () => nativeWindowing(on && flag("native", false))); const before = JSON.stringify(set); readSettings(); if (JSON.stringify(set) !== before) restyleAll(); });
 onSwitch(v => { on = v; readSettings(); attempt("native", () => nativeWindowing(on && flag("native", false))); attempt("tick", tick); restyleAll(); });
-say("started 0.6");
+say("started 0.7");
