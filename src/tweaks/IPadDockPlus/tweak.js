@@ -1,0 +1,158 @@
+// iPad Dock Plus for jinsb (iOS 27). Based on iPad Dock 0.3 by Lumid (https://repo.ya-ebal.mom/, package local.ipaddock),
+// which is derived from iPad Dock of Larp (AGPL-3.0; Cyanide by kolbicz, floating dock by Banana). This file is AGPL-3.0 as
+// well: see LICENSE in this tweak's folder and https://github.com/xin6x6/jinsb-probe.
+// Changes (ApexT): an option to remove the App Library page (after Cyanide's Disable App Library), a folder / Dock trace, and an
+// experimental switch that lets the Dock come up without animation, for the folder that shifts after an app closes.
+// Lumid's code below is unchanged except where marked "ApexT".
+// iPad Dock for jinsb (iOS 27), after iPad Dock of Larp (AGPL-3.0; Cyanide by kolbicz, floating dock by Banana): SpringBoard's own
+// floating Dock of the iPad with recent apps and the App Library, on an iPhone. The steps are Larp's, in Larp's order.
+const CTL = "SBFloatingDockController", KEY = "SBAppLibraryInDockEnabled";
+const say = (...a) => log("iPadDock:", ...a);
+const attempt = (what, fn, otherwise) => { try { return fn(); } catch (e) { say(what, "failed:", String(e)); return otherwise; } };
+const flag = (key, d) => { const v = pref(key); return v === null || v === undefined ? d : !!v; };
+const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
+const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
+let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
+function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), hidePage: flag("hidePage", true), fixReturn: flag("fixReturn", false), trace: flag("trace", false) }; }   // ApexT: three more
+const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
+function gate(on) {
+  if (!gates) { if (!on) return; const c = cls(CTL); gates = ["isFloatingDockSupported", "isFloatingDockUtilitiesSupported"].filter(s => can(c, s)).map(s => always("+" + CTL, s, 1)).filter(Boolean); if (!gates.length) throw new Error("no gate"); }
+  for (const g of gates) g(on);
+}
+function scene() {
+  const app = cls("UIApplication").sharedApplication();
+  for (const s of app.connectedScenes().allObjects()) if (can(s, "isMainDisplayWindowScene") && s.isMainDisplayWindowScene() && can(s, "homeScreenController")) return s; return null;
+}
+function context(s) { for (const sel of ["_abstractWindowSceneDelegate", "delegate"]) { const c = get(get(s, sel), "_sbWindowSceneContext"); if (can(c, "setFloatingDockController:")) return c; } return null; }
+function stock() {
+  const icons = cls("SBIconController").sharedInstance(), manager = get(icons, "iconManager"), list = get(get(manager, "rootFolderController"), "dockListView") || get(manager, "dockListView") || get(icons, "dockListView");
+  return get(list, "superview");
+}
+function create(home, s) {
+  const icons = cls("SBIconController").sharedInstance();
+  for (const maker of [icons, home]) for (const sel of ["createFloatingDockControllerIfSupportedForWindowScene:", "createFloatingDockControllerForWindowScene:"]) if (can(maker, sel)) { const c = maker.call(sel, s); if (c) return c; }
+  const init = "initWithWindowScene:homeScreenContextProvider:applicationController:";
+  const apps = get(home, "applicationController") || get(cls("SBApplicationController"), "sharedInstance"); say("making it by hand:", "init", cls(CTL).instancesRespondToSelector_(init), "home", !!home, "apps", !!apps);
+  if (!home || !apps || !cls(CTL).instancesRespondToSelector_(init)) return null; const c = cls(CTL).alloc().call(init, s, home, apps); if (!c) return null;
+  for (const [sel, ...a] of [["_configureFloatingDockController:forWindowScene:", c, s], ["updateHomeScreenTraitOverridesForWindowScene:", s]]) if (can(home, sel)) home.call(sel, ...a); else say("no", sel); const more = get(home, "additionalFloatingDockControllers"); if (can(more, "addObject:")) more.call("addObject:", c); return c;
+}
+const dockOf = c => get(c, "floatingDockViewController") || get(c, "viewController");
+function library(home, s, ctx) {                                  // the App Library as a sheet, for the Dock's last icon
+  const wire = m => { const dock = dockOf(control), lib = get(m, "libraryViewController"); if (lib && can(dock, "configureForPresentingLibraryViewController:")) dock.call("configureForPresentingLibraryViewController:", lib); return true; };
+  const have = get(ctx, "modalLibraryController") || get(s, "modalLibraryController"); if (have) return wire(have); if (!can(ctx, "setModalLibraryController:")) return false;
+  const maker = [cls("SBIconController").sharedInstance(), home].find(m => can(m, "createModalLibraryControllerForWindowScene:")); if (!maker) return false;
+  const g = cls("SBSystemGestureManager"); if (!g || !g.instancesRespondToSelector_("addGestureRecognizer:withType:")) return false;
+  const still = always("SBSystemGestureManager", "addGestureRecognizer:withType:", 0); let m = null;    // its gesture is taken already: adding it twice would end SpringBoard
+  try { m = maker.call("createModalLibraryControllerForWindowScene:", s); } finally { still(false); }
+  if (!m) return false; ctx.call("setModalLibraryController:", m); return wire(m);
+}
+function options() {
+  const dock = dockOf(state.controller); if (!dock) return; const side = get(dock, "suggestionsViewController"), model = get(side, "suggestionsModel") || get(dock, "suggestionsModel"), d = get(model, "floatingDockDefaults");
+  if (can(d, "setRecentsEnabled:")) d.call("setRecentsEnabled:", set.recent); if (can(d, "setAppLibraryEnabled:")) d.call("setAppLibraryEnabled:", set.library); if (can(model, "_reloadRecentsAndSuggestions")) model.call("_reloadRecentsAndSuggestions");
+  const lib = set.library && state.library; if (can(dock, "setLibraryPodIconEnabled:")) dock.call("setLibraryPodIconEnabled:", lib); if (lib && can(dock, "_rebuildLibraryPodIcon")) dock.call("_rebuildLibraryPodIcon"); if (can(dock, "setLibraryPodIconVisible:")) dock.call("setLibraryPodIconVisible:", lib);
+  if (can(dock, "_resizeDockForChangedNumberOfIconsAnimated:")) dock.call("_resizeDockForChangedNumberOfIconsAnimated:", false); if (can(dock, "layoutUserControlledIconListsWithAnimationType:forceRelayout:")) dock.call("layoutUserControlledIconListsWithAnimationType:forceRelayout:", 0, true);
+}
+function apply() {
+  if (state) { options(); return true; } const s = scene(), ctx = context(s), old = attempt("stock dock", stock, null);
+  if (!s || !ctx || !old) { const now = "scene " + !!s + ", context " + !!ctx + ", stock Dock " + !!old; if (now !== missing) { missing = now; say("not yet:", now); } return false; }
+  if (++tries > 3) { say("gave up"); return true; } gate(true); const d = defaults(), had = !!d.call("boolForKey:", KEY), before = get(ctx, "floatingDockController"), home = s.homeScreenController();
+  if (set.library && !had) d.call("setBool:forKey:", true, KEY);
+  const c = before || control || create(home, s); if (!c) { gate(false); if (!had) d.call("setBool:forKey:", false, KEY); say("no Dock controller on this iOS"); return true; }
+  control = c; if (!before) ctx.call("setFloatingDockController:", c); const mine = !!before && old.isHidden();   // (made by an earlier run: SpringBoard keeps the Dock when jinsb is closed)
+  state = { controller: c, ctx, old, had: had && !mine, before: mine ? null : before, library: attempt("App Library", () => library(home, s, ctx), false) };
+  old.call("setHidden:", true); const w = get(c, "floatingDockWindow"); if (w) { w.call("setHidden:", false); }
+  options(); old.setNeedsLayout(); const now = state; for (const t of [1, 3]) after(t, () => attempt("layout", () => { if (state === now) { options(); shown(t); } })); say("on, App Library", state.library, "recents", set.recent); return true;
+}
+// Made while the home screen is already in view, the Dock can stay below the edge: it is asked to come up, and if it has no view the old one returns.
+function shown(t) {
+  const c = state.controller, dock = dockOf(c), w = get(c, "floatingDockWindow"), v = get(dock, "dockView") || get(dock, "view"), up = can(c, "isFloatingDockPresented") ? !!c.isFloatingDockPresented() : null, r = v && w ? v.call("convertRect:toView:", v.bounds(), null) : null;
+  say("after", t, "s: presented", up, "window", w ? (w.isHidden() ? "hidden" : "visible") + " " + w.bounds().map(Math.round).join(",") : "none", "Dock", r ? r.map(Math.round).join(",") : "no view", "below the edge", get(dock, "dockOffscreenProgress"));
+  if (!v) { if (t > 2) { say("no Dock appeared, the old one is back"); restore(); } return; }
+  const up2 = "presentFloatingDockIfDismissedAnimated:completionHandler:"; if (up === false && atHome() && can(c, up2)) { c.call(up2, true, null); say("asked it to come up"); }
+}
+function atHome() { const app = cls("UIApplication").sharedApplication(); return !get(app, "_accessibilityFrontMostApplication"); }
+function restore() {
+  if (!state) return; const s = state; state = null; tries = 0;
+  attempt("old dock", () => { s.ctx.call("setFloatingDockController:", s.before); s.old.call("setHidden:", false); s.old.setNeedsLayout(); }); attempt("window", () => { const w = get(s.controller, "floatingDockWindow"); if (w) w.call("setHidden:", true); });
+  attempt("defaults", () => { if (!s.had) defaults().call("setBool:forKey:", false, KEY); }); attempt("gate", () => gate(false)); say("off");
+}
+function boot() {
+  if (typeof always !== "function") { say("this jinsb is too old: the iPad Dock needs jinsb 2.0 or newer. Nothing was changed."); return true; }
+  if (!cls("UIApplication") || !cls("SBIconController")) return false; if (!cls(CTL)) { say("no", CTL); return true; }
+  readSettings(); page(active && set.on && set.hidePage); tracing(active && set.trace); if (!active || !set.on) { restore(); return true; } return apply();   // ApexT: page, tracing
+}
+
+// ---- ApexT additions ----
+const T0 = Date.now(), ms = () => String(Date.now() - T0).padStart(7);
+
+// The App Library page past the last home screen. Preferred: SpringBoard's own answers about the trailing page (reversible, as
+// Cyanide does on iOS 17). Otherwise the trailing page controllers are emptied, as Cyanide does from iOS 18 on; that way back
+// needs a respring.
+let pageGates = null, pageEmptied = false;
+function rootParts() {
+  const m = get(cls("SBIconController").sharedInstance(), "iconManager"), rfc = get(m, "rootFolderController");
+  return { rfc, rfv: get(rfc, "rootFolderView") || get(rfc, "folderView") };
+}
+function relayout(p) { attempt("page layout", () => { for (const v of [get(p.rfc, "view"), p.rfv]) if (v) v.setNeedsLayout(); }); }
+function page(hide) {
+  const v = cls("SBRootFolderView");
+  if (pageGates === null && hide) {
+    const sels = ["_trailingCustomPageCount", "_trailingCustomViewShouldBeIndicatedInPageControl"].filter(s => v && v.instancesRespondToSelector_(s));
+    pageGates = sels.length === 2 ? sels.map(s => always("SBRootFolderView", s, 0)).filter(Boolean) : [];
+    say("App Library page:", pageGates.length ? "hidden by answering 0 (" + sels.join(", ") + ")" : "no page-count method, emptying the trailing controllers");
+  }
+  if (pageGates && pageGates.length) {
+    for (const g of pageGates) g(hide);
+    relayout(rootParts());
+    return;
+  }
+  if (!hide) { if (pageEmptied) say("App Library page: respring to bring it back"); return; }
+  if (pageEmptied) return;
+  const p = rootParts();
+  for (const o of [p.rfc, p.rfv]) if (can(o, "setTrailingCustomViewControllers:")) { o.call("setTrailingCustomViewControllers:", []); pageEmptied = true; }
+  say("App Library page:", pageEmptied ? "trailing controllers emptied" : "nothing to change on this iOS");
+  if (pageEmptied) relayout(p);
+}
+
+// Present / dismiss of the floating Dock, with a timestamp; and, if asked, the Dock coming up without animation.
+let hooksDone = false;
+const PRESENT = "presentFloatingDockIfDismissedAnimated:presentationSource:completionHandler:", DISMISS = "dismissFloatingDockIfPresentedAnimated:completionHandler:";
+function hooks() {
+  if (hooksDone) return; hooksDone = true;
+  const c = cls(CTL);
+  if (c && c.instancesRespondToSelector_(PRESENT)) attempt("present hook", () => hook(CTL, PRESENT, (self, orig, animated, source, handler) => {
+    const plain = set.fixReturn && !handler;
+    if (set.trace) say(ms(), "Dock present animated", animated, "source", source, plain ? "-> without animation" : "");
+    return plain ? orig(false, source, handler) : orig();
+  }));
+  if (c && c.instancesRespondToSelector_(DISMISS)) attempt("dismiss hook", () => hook(CTL, DISMISS, (self, orig, animated, handler) => {
+    if (set.trace) say(ms(), "Dock dismiss animated", animated);
+    return orig();
+  }));
+}
+
+// A trace of the folder's place on screen, the Dock and the front app, written when it changes (folder views looked up every 2 s).
+const FOLDER_CLASSES = ["SBFloatyFolderView", "SBFolderContainerView", "SBFolderView"];
+let traceStop = null, tick = 0, folders = [], lastState = "";
+function rect(v) { const r = v.call("convertRect:toView:", v.bounds(), null); return r.map(n => Math.round(n)).join(","); }
+function traceTick() {
+  if (tick++ % 10 === 0) {
+    folders = [];
+    for (const n of FOLDER_CLASSES) if (cls(n)) for (const v of views(n)) folders.push([n, v]);
+  }
+  const c = state && state.controller, dock = c && dockOf(c);
+  const parts = ["front " + (atHome() ? "home" : "app")];
+  for (const [n, v] of folders) parts.push(n + " " + attempt("folder rect", () => rect(v), "?"));
+  if (c) parts.push("dock presented " + (can(c, "isFloatingDockPresented") ? !!c.isFloatingDockPresented() : "?") + " offscreen " + get(dock, "dockOffscreenProgress"));
+  const now = parts.join(" | ");
+  if (now !== lastState) { lastState = now; say(ms(), now); }
+}
+function tracing(on) {
+  if (on && !traceStop) { hooks(); say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.2, () => attempt("trace", traceTick)); }
+  if (!on && traceStop) { traceStop(); traceStop = null; say("trace off"); }
+}
+
+let errors = 0; const tryBoot = () => { try { return boot(); } catch (e) { say("start failed:", String(e)); return ++errors >= 4; } };        // (an error is tried again, three times)
+function begin() { if (!tryBoot()) { say("waiting for the home screen"); const stop = every(3, () => { if (tryBoot()) stop(); }); } }
+const again = () => { errors = 0; begin(); };
+attempt("hooks", hooks); begin(); onPrefs(() => attempt("settings", again)); onSwitch(on => { active = on; attempt("switch", again); });
