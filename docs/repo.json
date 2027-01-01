@@ -25,12 +25,12 @@
   {
    "id": "com.apext.homerotate",
    "name": "Home Rotate (experimental)",
-   "version": "0.1",
+   "version": "0.2",
    "author": "ApexT",
-   "description": "Allow left and right landscape on the Home Screen. Disable portrait lock and Dock Edge before testing.",
+   "description": "Log rotation APIs and device orientation. Allow left and right landscape on the Home Screen. Disable portrait lock and Dock Edge before testing.",
    "section": "Experiments",
-   "file": "packages/com.apext.homerotate-0.1.json",
-   "sha256": "34b3de0c8744b7b5afb1a37f0696f8e53fe974f8f45a1fa97205d8339fd0cc13"
+   "file": "packages/com.apext.homerotate-0.2.json",
+   "sha256": "3b09ce5d4be4bb3f115af5943963b8790308abae1262ab8251e011923849b3ee"
   }
  ]
 }
