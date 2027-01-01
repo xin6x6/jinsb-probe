@@ -13,7 +13,7 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
-let watcher = null, paused = false, lastHome = true, lastLine = "", lines = 0, probed = false, warned = false;
+let watcher = null, paused = false, lastHome = true, lastLine = "", lines = 0, probed = false, warned = false, hooked = false, t0 = Date.now();
 function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), pause: flag("pause", false), trace: flag("trace", false) }; }
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
@@ -88,6 +88,7 @@ const again = () => { errors = 0; begin(); };
 begin(); onPrefs(() => attempt("settings", again)); onSwitch(on => { active = on; attempt("switch", again); });
 
 // ---- 0.3.3: bug hunt for "open a folder, open an app: the folder is shifted down and the status bar keeps moving" ----
+const stamp = () => ((Date.now() - t0) / 1000).toFixed(2);
 const grab = (name, fn) => { try { return fn(); } catch (e) { return "?"; } };
 const rect = v => v ? v.frame().map(Math.round).join(",") : "-";
 function probeFront() {                                   // which "front app" selectors exist on this iOS (read only)
@@ -116,7 +117,15 @@ function follow() {
   if (home !== lastHome) { lastHome = home; say(home ? "home screen in front" : "an app is in front"); }
   if (set.pause && !home && !paused) { gate(false); paused = true; say("gates off while the app is open"); }
   else if (paused && (home || !set.pause)) { gate(true); paused = false; say("gates on again"); }
-  if (set.trace && lines < 150) { const now = snapshot(); if (now !== lastLine) { lastLine = now; lines++; say("trace#" + lines, now); } }
+  if (set.trace && lines < 150) { const now = snapshot(); if (now !== lastLine) { lastLine = now; lines++; say("trace#" + lines, "t=" + stamp(), now); } }
 }
-function startWatch() { if (watcher) return; attempt("probe", probeFront); watcher = every(0.5, () => attempt("watch", follow)); }
+// Who presents and dismisses the floating Dock, and when (the trace showed it flipping between presented and dismissed).
+function hookEvents() {
+  if (hooked) return; hooked = true;
+  for (const sel of ["presentFloatingDockIfDismissedAnimated:presentationSource:completionHandler:", "presentFloatingDockIfDismissedAnimated:completionHandler:", "dismissFloatingDockIfPresentedAnimated:completionHandler:", "_configureFloatingDockBehaviorAssertionForOpenFolder:atLevel:"]) attempt("hook " + sel, () => {
+    if (!cls(CTL).instancesRespondToSelector_(sel)) { say("no", sel); return; }
+    hook(CTL, sel, (self, orig, ...args) => { if (set.trace && state) say("event t=" + stamp(), sel.split(":")[0], args.filter(a => typeof a !== "object" && typeof a !== "function").join(",")); return orig(); });
+  });
+}
+function startWatch() { if (watcher) return; attempt("probe", probeFront); attempt("events", hookEvents); watcher = every(0.25, () => attempt("watch", follow)); }
 function stopWatch() { if (watcher) { watcher(); watcher = null; } paused = false; lines = 0; lastLine = ""; }
