@@ -31,6 +31,16 @@
    "section": "Experiments",
    "file": "packages/com.apext.homerotate-0.4.json",
    "sha256": "bb17dc050802de827ad1a90889b7020bab792db52528ea67acec3dd9279b3103"
+  },
+  {
+   "id": "com.apext.ipaddock",
+   "name": "iPad Dock (0.3.1 fix)",
+   "version": "0.3.1",
+   "author": "Lumid, modified by ApexT",
+   "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library. AGPL-3.0, after Larp's iPad Dock. Adds experimental switches for the folder/status bar shift. For iOS 27.",
+   "section": "SpringBoard",
+   "file": "packages/com.apext.ipaddock-0.3.1.json",
+   "sha256": "85850caa8272579c11e91844899001bb9534262ddbf62b2e71d099d6d6a54351"
   }
  ]
 }
