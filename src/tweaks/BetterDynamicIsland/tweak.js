@@ -368,6 +368,22 @@ function elementState(el) {
   for (const k of ["elementHost", "layoutHost", "platformElementHost", "alertHost"]) if (responds(el, k)) { const h = el.call(k); out.push(k + "=" + (h ? String(h.class()) : "nil")); }
   return out.join(" ");
 }
+let hostMapped = false;
+function nudge(el) {
+  const host = el.layoutHost(); if (!host) { say("nudge: no layout host"); return; }
+  const lines = String(host.class()._shortMethodDescription()).split("\n").map(x => x.trim());
+  if (!hostMapped) { hostMapped = true; for (const l of lines.filter(x => /layoutmode|alert|prefer|activat|prominen|urgent/i.test(x)).slice(0, 60)) say("host", l.slice(0, 190)); }
+  const picked = [];
+  for (const l of lines) {
+    const m = /^- \(void\) ((\w*(LayoutMode|Preferred|Prominen|Urgen)\w*(Invalidate|Update|Change)\w*)(:\(id\)arg1)?);/.exec(l) ||
+              /^- \(void\) ((\w*(Invalidate|Update|Change)\w*(LayoutMode|Preferred|Prominen|Urgen)\w*)(:\(id\)arg1)?);/.exec(l);
+    if (!m) continue;
+    const sel = m[2] + (m[5] ? ":" : ""); if (picked.indexOf(sel) >= 0) continue; picked.push(sel);
+    tryDo("nudge " + sel, () => { if (m[5]) host.call(sel, el); else host.call(sel); say("nudged", sel); });
+  }
+  if (!picked.length) say("nudge: nothing to call on", String(host.class()));
+  if (responds(el, "setLayoutMode:reason:") && Number(el.layoutMode()) === 0) say("still mode 0 after nudge");
+}
 function show(n) {
   const sel = findInit(), ctl = controller(); if (!sel || !ctl) { say("cannot show: init", sel, "controller", !!ctl); return; }
   hide();
@@ -389,7 +405,10 @@ function show(n) {
   if (responds(el, "setUrgent:")) el.setUrgent_(true);
   if (responds(el, "setProminent:")) el.setProminent_(true);
   const token = ctl.registerElement_(el);
-  for (const t of [0.3, 1.5]) after(t, () => tryDo("state", () => say("state after", t, "s:", elementState(el))));
+  // 0.4.2: hosted (elementHost, layoutHost and alertHost are set) but layoutMode stays 0. The host decides the mode when it is
+  // told the element's preference changed: its invalidate / update methods that take the element or nothing are called.
+  after(0.1, () => tryDo("nudge", () => nudge(el)));
+  for (const t of [0.5, 1.5]) after(t, () => tryDo("state", () => say("state after", t, "s:", elementState(el))));
   shown = { el, ctl, token }; const me = shown;
   say("shown:", text, "token", token ? String(token.class()) : "nil");
   after(number("hold", 2, 10, 4), () => { if (shown === me) hide(); });
@@ -428,7 +447,7 @@ function apply() { notifyOn = running && onOff("enabled", true) && onOff("notify
 apply();
 onPrefs(apply);
 onSwitch(s => { running = s; apply(); });
-say("notifications part started 0.4.2");
+say("notifications part started 0.4.3");
 
 })();
 onPrefs(() => { for (const f of BDI_PREFS) try { f(); } catch (e) { log("BDI: settings failed:", String(e)); } });
