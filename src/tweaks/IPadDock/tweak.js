@@ -13,6 +13,7 @@ const flag = (key, d) => { const v = pref(key); return v === null || v === undef
 const can = (o, sel) => !!o && !!o.respondsToSelector_(sel);
 const get = (o, sel) => can(o, sel) ? o.call(sel) : null;
 let set = {}, active = true, gates = null, state = null, tries = 0, control = null, missing = "";
+let watcher = null, paused = false, folderGate = null, lastHome = true, burstUntil = 0, warned = false;
 function readSettings() { set = { on: flag("enabled", true), recent: flag("recent", true), library: flag("library", true), pause: flag("pause", false), skipFolder: flag("skipFolder", false), trace: flag("trace", false) }; }
 const defaults = () => cls("NSUserDefaults").call("standardUserDefaults");
 function gate(on) {
@@ -87,7 +88,6 @@ const again = () => { errors = 0; begin(); };
 begin(); onPrefs(() => attempt("settings", again)); onSwitch(on => { active = on; attempt("switch", again); });
 
 // ---- 0.3.1: bug hunt for "open a folder, open an app: the folder is shifted down and the status bar keeps moving" ----
-let watcher = null, paused = false, folderGate = null, lastHome = true, burstUntil = 0, warned = false;
 function folderAssertion(on) {                       // on = SpringBoard's Dock assertion for an open folder is skipped
   const sel = "_configureFloatingDockBehaviorAssertionForOpenFolder:atLevel:";
   if (on && !folderGate) { if (!cls(CTL).instancesRespondToSelector_(sel)) { say("no", sel); return; } folderGate = always(CTL, sel, 0); }

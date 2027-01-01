@@ -1,17 +1,50 @@
 {
   "id": "com.apext.ipaddock",
   "name": "iPad Dock (0.3.1 fix)",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "author": "Lumid, modified by ApexT",
   "section": "SpringBoard",
   "description": "SpringBoard's own floating iPad Dock with recent apps and the App Library. AGPL-3.0, after Larp's iPad Dock. Adds experimental switches for the folder/status bar shift. For iOS 27.",
   "prefs": [
-    { "key": "enabled", "title": "Enabled", "kind": "switch", "default": true },
-    { "key": "recent", "title": "Recent apps", "kind": "switch", "default": true },
-    { "key": "library", "title": "App Library", "kind": "switch", "default": true },
-    { "key": "pause", "title": "Gates off while an app is open (experimental)", "kind": "switch", "default": false },
-    { "key": "skipFolder", "title": "Skip open-folder Dock assertion (experimental)", "kind": "switch", "default": false },
-    { "key": "trace", "title": "Log a layout trace after leaving home", "kind": "switch", "default": false },
-    { "kind": "note", "title": "Turn the original iPad Dock (local.ipaddock) and other Dock tweaks (Dock5, DockPlus, FloatingDock, Dock Edge) off first. Try the experimental switches one at a time." }
+    {
+      "key": "enabled",
+      "title": "Enabled",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "recent",
+      "title": "Recent apps",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "library",
+      "title": "App Library",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "pause",
+      "title": "Gates off while an app is open (experimental)",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "skipFolder",
+      "title": "Skip open-folder Dock assertion (experimental)",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "trace",
+      "title": "Log a layout trace after leaving home",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "kind": "note",
+      "title": "Turn the original iPad Dock (local.ipaddock) and other Dock tweaks (Dock5, DockPlus, FloatingDock, Dock Edge) off first. Try the experimental switches one at a time."
+    }
   ]
 }
