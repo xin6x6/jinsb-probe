@@ -3,22 +3,17 @@ function safe(label, fn) {
   try { return fn(); } catch (e) { log("DockEdge", label, "ERROR", String(e)); return null; }
 }
 
-let orig = null;
-function readOrig() {
-  if (orig !== null) return;
-  const r = views("SBRootFolderView")[0];
-  if (!r) return;
-  safe("read", () => { orig = Number(r.dockEdge()); log("DockEdge original edge =", orig); });
-}
+let origEdge = null;
+let origCfg = null;
 
-function want(on) {
-  if (!on) return orig === null ? 4 : orig;
-  return String(pref("edge")) === "Left" ? 2 : 8;
-}
+function dockList() { return views("SBDockIconListView")[0]; }
 
-function apply(on) {
-  readOrig();
-  const w = want(on);
+function applyEdge(on) {
+  if (origEdge === null) {
+    const r0 = views("SBRootFolderView")[0];
+    if (r0) safe("read", () => { origEdge = Number(r0.dockEdge()); log("DockEdge original edge =", origEdge); });
+  }
+  const w = on ? (String(pref("edge")) === "Left" ? 2 : 8) : (origEdge === null ? 4 : origEdge);
   for (const root of views("SBRootFolderView")) {
     safe("root", () => {
       if (Number(root.dockEdge()) !== w) {
@@ -32,111 +27,62 @@ function apply(on) {
   }
   for (const dock of views("SBDockView")) {
     safe("dock", () => {
-      if (Number(dock.dockEdge()) !== w) {
-        dock.setDockEdge_(w);
-        dock.setNeedsLayout();
-        log("DockEdge dock ->", w, "now", Number(dock.dockEdge()));
-      }
+      if (Number(dock.dockEdge()) !== w) { dock.setDockEdge_(w); dock.setNeedsLayout(); }
     });
-    safe("frame", () => log("DockEdge dock frame", JSON.stringify(dock.frame())));
   }
+}
+
+function readCfg(c) {
+  return {
+    pc: Number(c.numberOfPortraitColumns()), pr: Number(c.numberOfPortraitRows()),
+    lc: Number(c.numberOfLandscapeColumns()), lr: Number(c.numberOfLandscapeRows())
+  };
+}
+
+function report(tag) {
+  const l = dockList();
+  if (!l) return;
+  safe("report", () => {
+    log("DockEdge", tag, "isVertical", l.isVertical(), "cols", Number(l.iconColumnsForCurrentOrientation()),
+      "rows", Number(l.iconRowsForCurrentOrientation()), "list", JSON.stringify(l.frame()));
+    let i = 0;
+    for (const s of l.subviews()) { if (i++ >= 8) break; log("DockEdge", tag, "icon", JSON.stringify(s.frame())); }
+  });
+}
+
+// Capacity never drops below 4: grow first, then shrink.
+function applyGrid(on) {
+  const l = dockList();
+  if (!l) return;
+  safe("grid", () => {
+    const c = l.layout().layoutConfiguration();
+    if (origCfg === null) { origCfg = readCfg(c); log("DockEdge original grid", JSON.stringify(origCfg)); }
+    const vertical = on && !!pref("vertical");
+    const want = vertical ? { pc: 1, pr: 4, lc: 1, lr: 4 } : origCfg;
+    const cur = readCfg(c);
+    if (cur.pc === want.pc && cur.pr === want.pr && cur.lc === want.lc && cur.lr === want.lr) return;
+    if (vertical) {
+      c.setNumberOfPortraitRows_(want.pr); c.setNumberOfLandscapeRows_(want.lr);
+      c.setNumberOfPortraitColumns_(want.pc); c.setNumberOfLandscapeColumns_(want.lc);
+    } else {
+      c.setNumberOfPortraitColumns_(want.pc); c.setNumberOfLandscapeColumns_(want.lc);
+      c.setNumberOfPortraitRows_(want.pr); c.setNumberOfLandscapeRows_(want.lr);
+    }
+    const o = Number(l.orientation());
+    l.setOrientation_(o === 1 ? 3 : 1);
+    l.setOrientation_(o);
+    l.layoutIconsNow();
+    log("DockEdge grid ->", JSON.stringify(readCfg(c)));
+    after(1, () => report("grid+1"));
+    after(4, () => report("grid+4"));
+  });
 }
 
 let on = true;
-apply(on);
-onPrefs(() => apply(on));
-onSwitch(state => { on = state; apply(on); });
-every(3, () => apply(on));
-log("DockEdge started");
-
-// ---- v0.2: layout probe and orientation experiment ----
-let origOri = null;
-function applyOrientation(on) {
-  const l = views("SBDockIconListView")[0];
-  if (!l) return;
-  safe("ori-read", () => {
-    if (origOri === null) { origOri = Number(l.orientation()); log("DockEdge list orientation orig =", origOri); }
-  });
-  if (origOri === null) return;
-  const mode = String(pref("listOrientation"));
-  const w = (on && mode !== "Off") ? Number(mode) : origOri;
-  safe("ori", () => {
-    if (Number(l.orientation()) !== w) {
-      l.setOrientation_(w);
-      l.layoutIconsNow();
-      log("DockEdge list orientation ->", w, "now", Number(l.orientation()));
-    }
-  });
-}
-
-function dumpTree(v, d, maxD) {
-  log("DockEdge tree", "  ".repeat(d) + String(v.class()), JSON.stringify(v.frame()));
-  if (d >= maxD) return;
-  const subs = v.subviews();
-  let n = 0;
-  for (const s of subs) { if (n++ >= 8) break; safe("sub", () => dumpTree(s, d + 1, maxD)); }
-}
-
-const re2 = /orient|grid|column|row|axis|vertical|horizontal|layoutconfig|iconlayout|edge/i;
-function probeOnce() {
-  for (const dock of views("SBDockView")) safe("tree", () => dumpTree(dock, 0, 3));
-  for (const n of ["SBDockIconListView", "SBIconListGridLayoutConfiguration", "SBHIconGridSizeClassSet"]) {
-    safe(n, () => {
-      const c = cls(n);
-      log("DockEdge class", n, c ? "EXISTS" : "missing");
-      if (!c) return;
-      const lines = String(c._shortMethodDescription()).split("\n").filter(l => re2.test(l));
-      for (const l of lines.slice(0, 60)) log("DockEdge m", n, l.trim().slice(0, 200));
-    });
-  }
-  safe("iv", () => {
-    const l = views("SBDockIconListView")[0];
-    if (l) log("DockEdge ivars", String(l._ivarDescription()).split("\n").filter(x => re2.test(x)).slice(0, 30).join(" | "));
-  });
-}
-probeOnce();
-applyOrientation(on);
-onPrefs(() => applyOrientation(on));
-onSwitch(state => applyOrientation(state));
-every(3, () => applyOrientation(on));
-
-// ---- v0.3: read-only layout-config probe ----
-function probe2(tag) {
-  const l = views("SBDockIconListView")[0];
-  if (!l) { log("DockEdge", tag, "no list view"); return; }
-  safe("vert", () => log("DockEdge", tag, "isVertical", l.isVertical(), "orientation", Number(l.orientation())));
-  safe("lf", () => log("DockEdge", tag, "list frame", JSON.stringify(l.frame())));
-  safe("icons", () => {
-    let i = 0;
-    for (const s of l.subviews()) { if (i++ >= 8) break; log("DockEdge", tag, "icon", String(s.class()), JSON.stringify(s.frame())); }
-  });
-}
-function configProbe() {
-  const l = views("SBDockIconListView")[0];
-  if (!l) return;
-  const keys = ["numberOfPortraitColumns", "numberOfPortraitRows", "numberOfLandscapeColumns", "numberOfLandscapeRows"];
-  const readCfg = (name, o) => {
-    log("DockEdge obj", name, String(o.class()));
-    for (const k of keys) safe(name + "." + k, () => log("DockEdge  ", name, k, Number(o[k]())));
-  };
-  for (const acc of ["layout", "layoutProvider", "listLayout", "iconLayout", "layoutConfiguration", "gridLayoutConfiguration"]) {
-    safe("acc " + acc, () => {
-      const o = l[acc]();
-      if (!o) return;
-      readCfg(acc, o);
-      safe(acc + ".layoutConfiguration", () => { const c = o.layoutConfiguration(); if (c) readCfg(acc + ".layoutConfiguration", c); });
-    });
-  }
-  safe("SBIconListView methods", () => {
-    const re3 = /layout(provider|configuration)|gridsize|isvertical|orientation|rowsforvertical|columnsforvertical/i;
-    const lines = String(cls("SBIconListView")._shortMethodDescription()).split("\n").filter(x => re3.test(x));
-    for (const x of lines.slice(0, 50)) log("DockEdge IL", x.trim().slice(0, 180));
-  });
-  safe("ivars", () => {
-    const re4 = /layout|config|grid|orient|vertical|provider/i;
-    const lines = String(l._ivarDescription()).split("\n").filter(x => re4.test(x));
-    for (const x of lines.slice(0, 40)) log("DockEdge IV", x.trim().slice(0, 160));
-  });
-}
-after(1, () => { probe2("t+1"); configProbe(); });
-after(6, () => probe2("t+6"));
+function apply() { applyEdge(on); applyGrid(on); }
+apply();
+onPrefs(apply);
+onSwitch(state => { on = state; apply(); });
+every(3, apply);
+after(1, () => report("t+1"));
+log("DockEdge started v0.4");
