@@ -1,0 +1,31 @@
+{
+ "id": "com.apext.dockedge",
+ "name": "Dock Edge (experimental)",
+ "version": "0.4",
+ "author": "ApexT",
+ "description": "Puts the dock on the right/left via dockEdge and can re-grid its icons to 1 column x 4 rows. Switch off to restore.",
+ "section": "Experiments",
+ "prefs": [
+  {
+   "key": "edge",
+   "title": "Edge",
+   "kind": "choice",
+   "default": "Right",
+   "options": [
+    "Right",
+    "Left"
+   ]
+  },
+  {
+   "key": "vertical",
+   "title": "Vertical icon grid (1 x 4)",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "kind": "note",
+   "title": "Experimental. Switch the tweak off to restore the original grid and edge, or respring."
+  }
+ ],
+ "script": "// dockEdge is a UIRectEdge: 2 = left, 4 = bottom, 8 = right.\nfunction safe(label, fn) {\n  try { return fn(); } catch (e) { log(\"DockEdge\", label, \"ERROR\", String(e)); return null; }\n}\n\nlet origEdge = null;\nlet origCfg = null;\n\nfunction dockList() { return views(\"SBDockIconListView\")[0]; }\n\nfunction applyEdge(on) {\n  if (origEdge === null) {\n    const r0 = views(\"SBRootFolderView\")[0];\n    if (r0) safe(\"read\", () => { origEdge = Number(r0.dockEdge()); log(\"DockEdge original edge =\", origEdge); });\n  }\n  const w = on ? (String(pref(\"edge\")) === \"Left\" ? 2 : 8) : (origEdge === null ? 4 : origEdge);\n  for (const root of views(\"SBRootFolderView\")) {\n    safe(\"root\", () => {\n      if (Number(root.dockEdge()) !== w) {\n        root.setDockEdge_(w);\n        root.updateDockViewOrientation();\n        root.setNeedsLayout();\n        root.layoutIfNeeded();\n        log(\"DockEdge root ->\", w, \"now\", Number(root.dockEdge()));\n      }\n    });\n  }\n  for (const dock of views(\"SBDockView\")) {\n    safe(\"dock\", () => {\n      if (Number(dock.dockEdge()) !== w) { dock.setDockEdge_(w); dock.setNeedsLayout(); }\n    });\n  }\n}\n\nfunction readCfg(c) {\n  return {\n    pc: Number(c.numberOfPortraitColumns()), pr: Number(c.numberOfPortraitRows()),\n    lc: Number(c.numberOfLandscapeColumns()), lr: Number(c.numberOfLandscapeRows())\n  };\n}\n\nfunction report(tag) {\n  const l = dockList();\n  if (!l) return;\n  safe(\"report\", () => {\n    log(\"DockEdge\", tag, \"isVertical\", l.isVertical(), \"cols\", Number(l.iconColumnsForCurrentOrientation()),\n      \"rows\", Number(l.iconRowsForCurrentOrientation()), \"list\", JSON.stringify(l.frame()));\n    let i = 0;\n    for (const s of l.subviews()) { if (i++ >= 8) break; log(\"DockEdge\", tag, \"icon\", JSON.stringify(s.frame())); }\n  });\n}\n\n// Capacity never drops below 4: grow first, then shrink.\nfunction applyGrid(on) {\n  const l = dockList();\n  if (!l) return;\n  safe(\"grid\", () => {\n    const c = l.layout().layoutConfiguration();\n    if (origCfg === null) { origCfg = readCfg(c); log(\"DockEdge original grid\", JSON.stringify(origCfg)); }\n    const vertical = on && !!pref(\"vertical\");\n    const want = vertical ? { pc: 1, pr: 4, lc: 1, lr: 4 } : origCfg;\n    const cur = readCfg(c);\n    if (cur.pc === want.pc && cur.pr === want.pr && cur.lc === want.lc && cur.lr === want.lr) return;\n    if (vertical) {\n      c.setNumberOfPortraitRows_(want.pr); c.setNumberOfLandscapeRows_(want.lr);\n      c.setNumberOfPortraitColumns_(want.pc); c.setNumberOfLandscapeColumns_(want.lc);\n    } else {\n      c.setNumberOfPortraitColumns_(want.pc); c.setNumberOfLandscapeColumns_(want.lc);\n      c.setNumberOfPortraitRows_(want.pr); c.setNumberOfLandscapeRows_(want.lr);\n    }\n    const o = Number(l.orientation());\n    l.setOrientation_(o === 1 ? 3 : 1);\n    l.setOrientation_(o);\n    l.layoutIconsNow();\n    log(\"DockEdge grid ->\", JSON.stringify(readCfg(c)));\n    after(1, () => report(\"grid+1\"));\n    after(4, () => report(\"grid+4\"));\n  });\n}\n\nlet on = true;\nfunction apply() { applyEdge(on); applyGrid(on); }\napply();\nonPrefs(apply);\nonSwitch(state => { on = state; apply(); });\nevery(3, apply);\nafter(1, () => report(\"t+1\"));\nlog(\"DockEdge started v0.4\");\n"
+}

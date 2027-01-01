@@ -1,35 +1,13 @@
 {
   "id": "com.apext.dockedge",
   "name": "Dock Edge (experimental)",
-  "version": "0.3",
+  "version": "0.4",
   "author": "ApexT",
   "section": "Experiments",
-  "description": "Puts the dock on the right/left via dockEdge, logs layout info, and can try a landscape icon-list orientation. Switch off to restore.",
+  "description": "Puts the dock on the right/left via dockEdge and can re-grid its icons to 1 column x 4 rows. Switch off to restore.",
   "prefs": [
-    {
-      "key": "edge",
-      "title": "Edge",
-      "kind": "choice",
-      "default": "Right",
-      "options": [
-        "Right",
-        "Left"
-      ]
-    },
-    {
-      "key": "listOrientation",
-      "title": "Icon list orientation (experiment)",
-      "kind": "choice",
-      "default": "Off",
-      "options": [
-        "Off",
-        "3",
-        "4"
-      ]
-    },
-    {
-      "kind": "note",
-      "title": "Try 3 or 4 to make SpringBoard lay the dock icons out as in landscape. Switch the tweak off to restore, or respring."
-    }
+    { "key": "edge", "title": "Edge", "kind": "choice", "default": "Right", "options": ["Right", "Left"] },
+    { "key": "vertical", "title": "Vertical icon grid (1 x 4)", "kind": "switch", "default": false },
+    { "kind": "note", "title": "Experimental. Switch the tweak off to restore the original grid and edge, or respring." }
   ]
 }
