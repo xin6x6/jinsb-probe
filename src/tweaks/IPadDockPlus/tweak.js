@@ -154,7 +154,7 @@ function probeLibrary() {
   });
 }
 
-// A trace of the folder's place on screen, the Dock and the front app, written when it changes (folder views looked up every 2 s).
+// A trace of the folder's place on screen, the Dock and the front app, written when it changes (folder views looked up on every tick).
 const FOLDER_CLASSES = ["SBFloatyFolderView", "SBFolderContainerView", "SBFolderView"];
 let traceStop = null, tick = 0, folders = [], lastState = "";
 function rect(v) { const r = v.call("convertRect:toView:", v.bounds(), null); return r.map(n => Math.round(n)).join(","); }
@@ -163,7 +163,9 @@ function layerInfo(v) {
   return "pos " + pl.position().map(n => Math.round(n)).join(",") + " t " + v.transform().map(n => Math.round(n * 100) / 100).join(",");
 }
 function traceTick() {
-  if (tick++ % 10 === 0) {
+  // Looked up again on every tick: a folder view kept from an earlier tick can be freed when the folder closes, and a message
+  // to it then ends SpringBoard (seen 2027-01-01 17:07, EXC_BAD_ACCESS in object_getClass).
+  {
     folders = [];
     for (const n of FOLDER_CLASSES) if (cls(n)) for (const v of views(n)) {
       const r = attempt("folder rect", () => rect(v), "");
@@ -182,7 +184,7 @@ function traceTick() {
   if (now !== lastState) { lastState = now; say(ms(), now); }
 }
 function tracing(on) {
-  if (on && !traceStop) { hooks(); say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.2, () => attempt("trace", traceTick)); }
+  if (on && !traceStop) { hooks(); say("trace on: open a folder, open an app from it, close the app, then export the log"); traceStop = every(0.5, () => attempt("trace", traceTick)); }
   if (!on && traceStop) { traceStop(); traceStop = null; say("trace off"); }
 }
 
