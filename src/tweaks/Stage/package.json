@@ -1,14 +1,38 @@
 {
   "id": "com.apext.stage",
   "name": "Stage",
-  "version": "0.2",
+  "version": "0.3",
   "author": "ApexT",
   "section": "SpringBoard",
   "description": "Stage Manager look for app windows: no title bar, traffic lights, large continuous corners, a corner resize arc, and a Dock of app icons you can drag to any edge; tap an icon to bring its window to the front. Uses jinsb's built-in MilkyWay only to host the windows: none of its own interface shows. For iOS 27.",
   "prefs": [
-    { "key": "radius", "title": "Window corner radius", "kind": "slider", "min": 12, "max": 40, "step": 1, "default": 26 },
-    { "key": "dock", "title": "App Dock (drag it to an edge)", "kind": "switch", "default": true },
-    { "key": "dockSize", "title": "Dock icon size", "kind": "slider", "min": 32, "max": 56, "step": 2, "default": 44 },
-    { "kind": "note", "title": "Switch on MilkyWay in jinsb's Tweaks, then open an app in a window (long press in the app switcher). Yellow hides a window into the Dock, green fills the screen, red closes it. Windows opened before Stage started keep a strip at the top." }
+    {
+      "key": "radius",
+      "title": "Window corner radius",
+      "kind": "slider",
+      "min": 12,
+      "max": 40,
+      "step": 1,
+      "default": 26
+    },
+    {
+      "key": "dock",
+      "title": "App Dock (drag it to an edge)",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "dockSize",
+      "title": "Dock icon size",
+      "kind": "slider",
+      "min": 32,
+      "max": 56,
+      "step": 2,
+      "default": 44
+    },
+    {
+      "kind": "note",
+      "title": "Switch on MilkyWay in jinsb's Tweaks, then open an app in a window (long press in the app switcher). Yellow hides a window into the Dock, green fills the screen, red closes it."
+    }
   ]
 }

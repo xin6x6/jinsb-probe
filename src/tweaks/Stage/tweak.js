@@ -12,49 +12,35 @@ const color = (r, g, b, a) => cls("UIColor").colorWithRed_green_blue_alpha_(r, g
 let on = true, set = {};
 function readSettings() { set = { radius: num("radius", 26), dock: flag("dock", true), icon: num("dockSize", 44) }; }
 
-// ---- MilkyWay's theme: no title bar height (the app fills the window to the top), clear colours, Apple's traffic lights
+// MilkyWay's theme object cannot be reached from a script here (cls("MWThemeManager") is null in SpringBoard although
+// MWWindowView is there; seen 2027-01-01 18:14), so each window is restyled directly instead.
 const BAR = 32, DOT = 13;
-function applyTheme(t) {
-  if (!on) return;
-  const y = (BAR - DOT) / 2;
-  t.setCloseButtonColor_(color(1.0, 0.373, 0.341, 1)); t.setMinButtonColor_(color(0.996, 0.737, 0.18, 1)); t.setMaxButtonColor_(color(0.157, 0.784, 0.251, 1));
-  t.setCloseButtonFrame_([14, y, DOT, DOT]); t.setMinButtonFrame_([35, y, DOT, DOT]); t.setMaxButtonFrame_([56, y, DOT, DOT]);
-  t.setCloseButtonCornerRadius_(DOT / 2); t.setMinButtonCornerRadius_(DOT / 2); t.setMaxButtonCornerRadius_(DOT / 2);
-  t.setCloseButtonAnchor_(5); t.setMinButtonAnchor_(5); t.setMaxButtonAnchor_(5);
-  t.setTitleBarHeight_(0);
-  t.setTitleBarColor_(color(0, 0, 0, 0)); t.setTitleLabelColor_(color(0, 0, 0, 0)); t.setStretchButtonColor_(color(0, 0, 0, 0));
-}
+const RED = () => color(1.0, 0.373, 0.341, 1), YELLOW = () => color(0.996, 0.737, 0.18, 1), GREEN = () => color(0.157, 0.784, 0.251, 1);
 
-// ---- hooks: theme reload, minimize -> hide, and the two routes for this script's own gestures
+// ---- hooks: minimize -> hide into the Dock, and the route for this script's own gestures. A gesture made here has itself as
+// target and -setName: as action, so a recognised gesture calls [gesture setName:gesture], which the hook below takes.
 const mine = {};               // hash of a gesture made here -> { kind: "icon", bid } | { kind: "dock" }
 let hooked = false, selOK = null;
 function isGesture(a) { return !!a && can(a, "locationInView:") && can(a, "state"); }
 function hookAll() {
-  if (hooked || !cls("MWThemeManager") || !cls("MWWindowView")) return; hooked = true;
-  attempt("theme hook", () => hook("MWThemeManager", "reload", (self, orig) => { orig(); attempt("theme", () => applyTheme(self)); }));
+  if (hooked || !cls("MWWindowView")) return; hooked = true;
   attempt("min hook", () => hook("MWWindowView", "minButtonAction:", (self, orig, sender) => {
     if (!on) return orig();
     attempt("hide", () => { self.setHidden_(1); refresh(true); });
   }));
-  // taps on Dock icons arrive as -[MWThemeManager setTitleLabelColor:] with the gesture, pans of the Dock as setStretchButtonColor:
-  attempt("tap route", () => hook("MWThemeManager", "setTitleLabelColor:", (self, orig, a) => {
+  attempt("gesture route", () => hook("UIGestureRecognizer", "setName:", (self, orig, a) => {
     if (!isGesture(a)) return orig();
-    const g = mine[String(a.hash())]; if (g && g.kind === "icon") attempt("icon tap", () => front(g.bid));
+    const g = mine[String(a.hash())];
+    if (!g) return orig();
+    if (g.kind === "icon") attempt("icon tap", () => front(g.bid)); else attempt("dock pan", () => dockPan(a));
   }));
-  attempt("pan route", () => hook("MWThemeManager", "setStretchButtonColor:", (self, orig, a) => {
-    if (!isGesture(a)) return orig();
-    attempt("dock pan", () => dockPan(a));
-  }));
-  attempt("theme now", () => cls("MWThemeManager").sharedInstance().reload());
 }
-// A gesture whose action arrived as a real selector says so in its description; if not, it is removed before it can fire.
 function gesture(kind, info) {
-  const t = cls("MWThemeManager").sharedInstance();
-  const sel = kind === "UITapGestureRecognizer" ? "setTitleLabelColor:" : "setStretchButtonColor:";
-  const g = cls(kind).alloc().initWithTarget_action_(t, sel);
-  const ok = String(g.description()).indexOf(sel) >= 0;
+  const g = cls(kind).alloc().init();
+  g.addTarget_action_(g, "setName:");
+  const ok = String(g.description()).indexOf("setName:") >= 0;
   if (selOK === null) { selOK = ok; say("gesture actions", ok ? "work" : "do not arrive as selectors: the Dock cannot take taps"); }
-  if (!ok) return null;
+  if (!ok) { g.removeTarget_action_(g, null); return null; }
   mine[String(g.hash())] = info;
   return g;
 }
@@ -83,11 +69,20 @@ function makeArc(w) {
   return box;
 }
 function place(w, st) { const b = w.bounds(); if (st.arc) st.arc.setFrame_([b[2] - HS, b[3] - HS, HS, HS]); const bar = w.titleBar(); if (bar) { bar.setFrame_([0, 0, b[2], BAR]); w.bringSubviewToFront_(bar); } if (st.arc) w.bringSubviewToFront_(st.arc); }
+function topConstraint(w) {
+  const mv = w.mainView(); if (!mv) return null;
+  const mh = String(mv.hash());
+  for (const c of w.constraints()) if (Number(c.firstAttribute()) === 3 && c.firstItem() && String(c.firstItem().hash()) === mh) return c;
+  return null;
+}
 function style(w, st) {
   corners(w, set.radius);
   const bar = w.titleBar(); if (bar) { bar.setBackgroundColor_(color(0, 0, 0, 0)); bar.setAutoresizingMask_(2); }
   const label = w.titleLabel(); if (label) label.setHidden_(1);
-  for (const b of [w.closeButton(), w.minButton(), w.maxButton()]) if (b) { b.layer().setCornerRadius_(b.bounds()[2] / 2); b.setAutoresizingMask_(4); }
+  const y = (BAR - DOT) / 2, cols = [RED(), YELLOW(), GREEN()];
+  [w.closeButton(), w.minButton(), w.maxButton()].forEach((b, i) => { if (!b) return;
+    b.setAutoresizingMask_(4); b.setFrame_([14 + i * 21, y, DOT, DOT]); b.setBackgroundColor_(cols[i]); b.layer().setCornerRadius_(DOT / 2); });
+  const tc = topConstraint(w); if (tc) { st.top = Number(tc.constant()); tc.setConstant_(0); }
   st.arc = makeArc(w); w.addSubview_(st.arc);
   place(w, st);
   st.styled = true;
@@ -100,6 +95,7 @@ function unstyle(w, st) {
   const label = w.titleLabel(); if (label) label.setHidden_(0);
   if (bar) bar.setBackgroundColor_(color(0.91, 0.91, 0.91, 1));
   if (w.isHidden()) w.setHidden_(0);
+  const tc = topConstraint(w); if (tc && st.top !== undefined) tc.setConstant_(st.top);
   st.styled = false;
 }
 function front(bid) {
@@ -196,7 +192,6 @@ function check() {
 }
 function restyleAll() {
   for (const w of windows()) { const st = state[String(w.hash())]; if (st && st.styled) attempt("unstyle", () => unstyle(w, st)); }
-  if (cls("MWThemeManager")) attempt("theme reload", () => cls("MWThemeManager").sharedInstance().reload());
   dockKey = "";
 }
 readSettings();
@@ -209,4 +204,4 @@ onPrefs(() => {                 // the Dock's own edge is saved as a setting too
   if (JSON.stringify(set) !== before) restyleAll();
 });
 onSwitch(v => { on = v; readSettings(); attempt("tick", tick); restyleAll(); });
-say("started 0.2");
+say("started 0.3");
