@@ -1,7 +1,7 @@
 {
   "id": "com.apext.dockedge",
   "name": "Dock Edge (experimental)",
-  "version": "0.9",
+  "version": "0.9.1",
   "author": "ApexT",
   "section": "Experiments",
   "description": "Dock on the right/left edge, staged 1 x 4 grid with centered icons, hide glass, trace, and a guard against infinite layout metrics.",

@@ -182,13 +182,20 @@ function applyGlass(on) {
 let on = true;
 let traceOn = false;
 let guardOn = false;
-function apply() { traceOn = on && !!pref("trace"); guardOn = on && !!pref("guard"); applyEdge(on); applyGrid(on); applyGlass(on); }
+// Switching off: jinsb stops running the hooks (so the guard is gone), and a bottom dock laid out with the 1-column grid
+// gets the same infinite metrics. So the grid goes back to 4 x 1 first, while the dock is still on the side, then the edge.
+function apply() {
+  traceOn = on && !!pref("trace");
+  guardOn = on && !!pref("guard");
+  if (on) { applyEdge(on); applyGrid(on); } else { applyGrid(on); applyEdge(on); }
+  applyGlass(on);
+}
 apply();
 onPrefs(apply);
 onSwitch(state => { on = state; apply(); });
 every(3, apply);
 after(1, () => { probeModel(); report("t+1"); });
-log("DockEdge started v0.9");
+log("DockEdge started v0.9.1");
 
 // ---- v0.7: read-only trace of every dock icon layout update (last lines before a crash show the numbers) ----
 let traceSeq = 0;

@@ -5,12 +5,12 @@
   {
    "id": "com.apext.dockedge",
    "name": "Dock Edge (experimental)",
-   "version": "0.9",
+   "version": "0.9.1",
    "author": "ApexT",
    "description": "Dock on the right/left edge, staged 1 x 4 grid with centered icons, hide glass, trace, and a guard against infinite layout metrics.",
    "section": "Experiments",
-   "file": "packages/com.apext.dockedge-0.9.json",
-   "sha256": "c9e4a3290aa35d5e3148a75bf2084b996d475d1a0a457bed9ad588a4933f2c07"
+   "file": "packages/com.apext.dockedge-0.9.1.json",
+   "sha256": "6af4fdd74e776f83e40a73031471adc11604d269628f5466835b6b4437476442"
   },
   {
    "id": "com.apext.dockprobe",
