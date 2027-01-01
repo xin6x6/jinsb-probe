@@ -204,6 +204,19 @@ function player(c) {                                              // the element
   const name = [can(e, "clientIdentifier") ? e.call("clientIdentifier") : "", can(e, "elementIdentifier") ? e.call("elementIdentifier") : ""].join(" "), yes = /MediaRemote|NowPlaying|com\.apple\.Music/i.test(name);
   if (!seen["id " + name] && Object.keys(seen).length < 24) { seen["id " + name] = true; say("element:", name, yes ? "(player)" : ""); } return yes ? e : null;
 }
+// ApexT: the same black-to-clear filter on the leading, trailing and minimal views of every element, so icons from any app or
+// alert lose the black plate they are drawn on (their own dark parts get lighter too). The player's trailing view keeps its own.
+function icons(host, clear) {
+  const c = host.call("elementViewController"), e = c && can(c, "elementViewProvider") ? c.call("elementViewProvider") : null; if (!e) return;
+  const isPlayer = !!player(c);
+  for (const sel of ["leadingView", "trailingView", "minimalView"]) {
+    if (isPlayer && sel === "trailingView") continue;
+    const v = can(e, sel) ? e.call(sel) : null, layer = v ? v.layer() : null; if (!layer) continue;
+    const marked = layer.call("valueForKey:", MARK) !== null;
+    if (clear && !marked) { layer.call("setFilters:", [clearing(1)]); layer.call("setValue:forKey:", 2, MARK); }
+    if (!clear && marked && Number(layer.call("valueForKey:", MARK)) === 2) { layer.call("setFilters:", []); layer.call("setValue:forKey:", null, MARK); }
+  }
+}
 function uncut(root) { const old = root.call("viewWithTag:", CUT); if (!old) return; old.call("removeFromSuperview"); const host = below(root, /_UIContextLayerHostView$/), stage = host ? host.call("superview") : null; if (stage) stage.call("setMaskView:", null); }
 function bars(host, clear) {
   const c = host.call("elementViewController"), e = c ? player(c) : null; if (!e) return; const small = e.call("trailingView"), layer = small ? small.layer() : null, root = c.call("view");
@@ -232,10 +245,10 @@ function known() { islands = islands.filter(h => !!h.call("window")); return Dat
 function scan() {                                                 // only when an island has another size or other content than last time
   for (const host of known()) attempt("content", () => {
     const c = host.call("elementViewController"), id = String(host.call("hash")), b = host.bounds(), now = c ? String(c.call("hash")) + " " + Math.round(b[2]) + "x" + Math.round(b[3]) : "";
-    if (sizes[id] === now) return; sizes[id] = now; if (Object.keys(sizes).length > 40) sizes = {}; glass(host); if (c && set.inside) { attempt("bars", () => bars(host, true)); inside(host, true); }
+    if (sizes[id] === now) return; sizes[id] = now; if (Object.keys(sizes).length > 40) sizes = {}; glass(host); if (c && set.inside) { attempt("bars", () => bars(host, true)); attempt("icons", () => icons(host, true)); inside(host, true); }
   });
 }
-function all() { let n = 0; big = {}; round = {}; if (set.on) attempt("follow", follow); for (const h of find()) attempt("island", () => { if (!set.on) solid(h); else if (glass(h)) n++; if (!set.on || !set.inside) { attempt("bars", () => bars(h, false)); inside(h, false); } }); sizes = {}; curtains(); covers(); return n; }
+function all() { let n = 0; big = {}; round = {}; if (set.on) attempt("follow", follow); for (const h of find()) attempt("island", () => { if (!set.on) solid(h); else if (glass(h)) n++; if (!set.on || !set.inside) { attempt("bars", () => bars(h, false)); attempt("icons", () => icons(h, false)); inside(h, false); } }); sizes = {}; curtains(); covers(); return n; }
 function boot() {
   if (!cls("UIApplication")) return false; if (!cls(HOST)) { say("no", HOST); return true; } readSettings();
   if (!hooked) {

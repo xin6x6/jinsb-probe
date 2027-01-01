@@ -1,7 +1,7 @@
 {
   "id": "com.apext.betterisland",
   "name": "Better Dynamic Island",
-  "version": "0.2",
+  "version": "0.2.1",
   "author": "ApexT; glass part by Lumid (Glass Island)",
   "section": "SpringBoard",
   "description": "Lumid's Glass Island (credited, 'only the two holes' and the camera test removed) plus notifications in the Dynamic Island written from scratch. 0.2: glass works; the notification part reads banners and studies SpringBoard's island elements. For iOS 27.",
@@ -20,7 +20,7 @@
     },
     {
       "key": "dim",
-      "title": "Darken the glass",
+      "title": "Opacity",
       "kind": "slider",
       "min": 0,
       "max": 0.9,
@@ -29,19 +29,19 @@
     },
     {
       "key": "melt",
-      "title": "Melt the cutout into the expanded island",
+      "title": "Melted color",
       "kind": "switch",
       "default": false
     },
     {
       "key": "inside",
-      "title": "Clear black box behind the sound bars",
+      "title": "No black box under icons",
       "kind": "switch",
       "default": true
     },
     {
       "key": "notify",
-      "title": "Notifications in the island (0.2: reads banners only, not shown yet)",
+      "title": "Notifications on island",
       "kind": "switch",
       "default": true
     },
