@@ -24,13 +24,13 @@
   },
   {
    "id": "com.apext.homerotate",
-   "name": "Home Rotate (experimental)",
-   "version": "0.2",
+   "name": "Home Rotate (recovery)",
+   "version": "0.3",
    "author": "ApexT",
-   "description": "Log rotation APIs and device orientation. Allow left and right landscape on the Home Screen. Disable portrait lock and Dock Edge before testing.",
+   "description": "恢复系统方向策略，暂停桌面横屏。请竖屏关闭旧版后更新并重启 SpringBoard。",
    "section": "Experiments",
-   "file": "packages/com.apext.homerotate-0.2.json",
-   "sha256": "3b09ce5d4be4bb3f115af5943963b8790308abae1262ab8251e011923849b3ee"
+   "file": "packages/com.apext.homerotate-0.3.json",
+   "sha256": "d174744df04421ad1458a0f3b9dfeec748e3ae5ad5ac8d8161264cbcb9eaee29"
   }
  ]
 }

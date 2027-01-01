@@ -1,0 +1,10 @@
+{
+ "id": "com.apext.homerotate",
+ "name": "Home Rotate (recovery)",
+ "version": "0.3",
+ "author": "ApexT",
+ "description": "恢复系统方向策略，暂停桌面横屏。请竖屏关闭旧版后更新并重启 SpringBoard。",
+ "section": "Experiments",
+ "prefs": [],
+ "script": "// Recovery release. A portrait-only grid can overlap the dock when the\n// controller advertises landscape. Observe the grid without changing policy.\nfunction reportGrid() {\n  try {\n    const root = views(\"SBRootFolderView\")[0];\n    if (!root) {\n      log(\"HomeRotate 0.3 no root folder visible\");\n      return;\n    }\n    log(\"HomeRotate 0.3 root bounds\", JSON.stringify(root.bounds()),\n        \"dock edge\", Number(root.dockEdge()));\n    const list = views(\"SBRootIconListView\")[0];\n    if (list) log(\"HomeRotate list bounds\", JSON.stringify(list.bounds()));\n  } catch (error) {\n    log(\"HomeRotate 0.3 layout read\", String(error));\n  }\n}\n\nlog(\"HomeRotate 0.3 system rotation policy\");\nonSwitch(enabled => { if (enabled) reportGrid(); });\nreportGrid();\n"
+}
