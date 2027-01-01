@@ -59,19 +59,20 @@ function configNames() {
     const data = tryDo("data " + path, () => cls("NSData").dataWithContentsOfFile_(path), null);
     if (!data) { say("store", path, "cannot be read (no data)"); continue; }
     say("store", path, "bytes", Number(data.length()));
-    const plist = tryDo("plist " + path, () => cls("NSPropertyListSerialization").propertyListWithData_options_format_error_(data, 0, null, null), null);
-    const objs = plist && responds(plist, "objectForKey:") ? plist.objectForKey_("$objects") : null;
-    if (!objs) { say("store", path, "no $objects"); continue; }
+    // 0.4.1: readable (27665 bytes) but no $objects came out of the property list call. The archive is a binary plist whose
+    // ASCII strings are stored as plain bytes, so the bytes are read as Latin-1 text and every run of name-like characters
+    // is a candidate.
+    const dict = tryDo("dict " + path, () => cls("NSDictionary").dictionaryWithContentsOfFile_(path), null);
+    if (dict) say("store keys:", String(dict.allKeys().componentsJoinedByString_(", ")).slice(0, 300));
+    const text = tryDo("latin1 " + path, () => String(cls("NSString").alloc().initWithData_encoding_(data, 5)), "");
     const seen = {};
-    for (let i = 0; i < Math.min(Number(objs.count()), 3000); i++) {
-      const o = objs.objectAtIndex_(i);
-      if (!responds(o, "length") || !responds(o, "characterAtIndex:")) continue;
-      const t = String(o);
+    for (const m of text.match(/[A-Za-z0-9][A-Za-z0-9 _\-()]{1,39}/g) || []) {
+      const t = m.trim();
       if (looksLikeName(t) && !seen[t]) { seen[t] = 1; names.push(t); }
     }
     if (names.length) break;
   }
-  if (names.length > 60) names = names.slice(0, 60);
+  if (names.length > 120) names = names.slice(0, 120);
   say("candidate names:", names.length ? names.join(" | ") : "none found");
   return names;
 }
