@@ -55,12 +55,12 @@
   {
    "id": "com.apext.vpndisplay",
    "name": "VPN Display",
-   "version": "0.4",
+   "version": "0.4.1",
    "author": "ApexT",
    "description": "While a VPN is on, its name shows in small letters under the time on the left of the status bar. For iOS 27.",
    "section": "Status Bar",
-   "file": "packages/com.apext.vpndisplay-0.4.json",
-   "sha256": "0f2e55a5a17b96af71a67cb40b3a4d97af60462a96ee20950e3ff1fce478ffc3"
+   "file": "packages/com.apext.vpndisplay-0.4.1.json",
+   "sha256": "a4a430668b6ecb0cb287cd338e1fa131795e4b81a35b69cf09eb3b09f07f5404"
   }
  ]
 }

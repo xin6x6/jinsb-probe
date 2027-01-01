@@ -47,25 +47,32 @@ function findName(o, depth) {            // a "name" in a dictionary or array, a
 // and the one whose status is connected (3) is the VPN that is up. The selected configuration is kept as a fallback.
 const STORE = ["/Library/Preferences/com.apple.networkextension.plist", "/private/var/preferences/com.apple.networkextension.plist"];
 let names = null, namesAt = 0;
+// 0.4: NSKeyedUnarchiver could not open the store. 0.4.1 reads it as plain data and as a plain property list (the archive's
+// $objects array) and takes every string that could be a configuration's display name; each is then tested for a connection.
+function looksLikeName(t) {
+  return t.length >= 2 && t.length <= 40 && !/[\/:.@]/.test(t) && !/^[0-9A-F-]{20,}$/i.test(t) && !/^\$|^NS|^NE[A-Z]|^_/.test(t);
+}
 function configNames() {
   if (names && Date.now() - namesAt < 60000) return names;
   names = []; namesAt = Date.now();
   for (const path of STORE) {
-    const U = cls("NSKeyedUnarchiver");
-    const root = tryDo("unarchive " + path, () => U.unarchiveObjectWithFile_(path), null);
-    if (!root) { say("store", path, "not readable"); continue; }
-    say("store", path, String(root.class()));
-    const seen = {}, walk = (o, depth) => {
-      if (!o || depth > 4) return;
-      const kind = String(o.class());
-      if (/NEConfiguration$/.test(kind)) { const n = responds(o, "name") ? o.name() : null; if (n && !seen[String(n)]) { seen[String(n)] = 1; names.push(String(n)); } return; }
-      if (responds(o, "allValues")) { for (const v of o.allValues()) walk(v, depth + 1); return; }
-      if (responds(o, "count") && responds(o, "objectAtIndex:")) for (let i = 0; i < Math.min(Number(o.count()), 60); i++) walk(o.objectAtIndex_(i), depth + 1);
-    };
-    walk(root, 0);
+    const data = tryDo("data " + path, () => cls("NSData").dataWithContentsOfFile_(path), null);
+    if (!data) { say("store", path, "cannot be read (no data)"); continue; }
+    say("store", path, "bytes", Number(data.length()));
+    const plist = tryDo("plist " + path, () => cls("NSPropertyListSerialization").propertyListWithData_options_format_error_(data, 0, null, null), null);
+    const objs = plist && responds(plist, "objectForKey:") ? plist.objectForKey_("$objects") : null;
+    if (!objs) { say("store", path, "no $objects"); continue; }
+    const seen = {};
+    for (let i = 0; i < Math.min(Number(objs.count()), 3000); i++) {
+      const o = objs.objectAtIndex_(i);
+      if (!responds(o, "length") || !responds(o, "characterAtIndex:")) continue;
+      const t = String(o);
+      if (looksLikeName(t) && !seen[t]) { seen[t] = 1; names.push(t); }
+    }
     if (names.length) break;
   }
-  say("configurations:", names.length ? names.join(", ") : "none found");
+  if (names.length > 60) names = names.slice(0, 60);
+  say("candidate names:", names.length ? names.join(" | ") : "none found");
   return names;
 }
 function statusOfName(n) {
